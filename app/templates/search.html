@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% from "_macros.html" import manga_card, pager %}
+{% block title %}ค้นหา: {{ q }}{% endblock %}
+{% block content %}
+<h4 class="mb-3"><i class="bi bi-search"></i> ผลการค้นหา: <span class="text-pink">{{ q }}</span></h4>
+{% if pagination.items %}
+<div class="row row-cols-2 row-cols-md-3 row-cols-lg-4 row-cols-xl-6 g-3">
+  {% for m in pagination.items %}{{ manga_card(m) }}{% endfor %}
+</div>
+{{ pager(pagination, 'main.search', {'q': q}) }}
+{% else %}<p class="text-muted">ไม่พบผลลัพธ์</p>{% endif %}
+{% endblock %}

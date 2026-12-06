@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.env
+.env.local
+venv/
+.venv/
+env/
+instance/
+*.log
+failed_urls.txt
+app/static/uploads/*
+!app/static/uploads/.gitkeep
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

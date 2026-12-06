@@ -1,0 +1,121 @@
+{% extends "admin/_layout.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block admin_content %}
+
+{# ── Stats ── #}
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-3">
+    <div class="stat-card">
+      <div class="stat-label">เรื่องทั้งหมด</div>
+      <div class="stat-value count" data-target="{{ stats.manga }}">0</div>
+      <i class="bi bi-book stat-icon"></i>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="stat-card">
+      <div class="stat-label">หน้าทั้งหมด</div>
+      <div class="stat-value count" data-target="{{ stats.pages }}">0</div>
+      <i class="bi bi-images stat-icon"></i>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="stat-card">
+      <div class="stat-label">หมวดหมู่</div>
+      <div class="stat-value count" data-target="{{ stats.genres }}">0</div>
+      <i class="bi bi-tags stat-icon"></i>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="stat-card">
+      <div class="stat-label">Series</div>
+      <div class="stat-value count" data-target="{{ stats.series }}">0</div>
+      <i class="bi bi-collection stat-icon"></i>
+    </div>
+  </div>
+</div>
+
+{# ── Charts ── #}
+<div class="row g-3">
+  <div class="col-12 col-xl-7">
+    <div class="chart-card">
+      <h6>วิวรายวัน (14 วัน)</h6>
+      <div style="position:relative;height:260px"><canvas id="chartViews"></canvas></div>
+    </div>
+  </div>
+  <div class="col-12 col-xl-5">
+    <div class="chart-card">
+      <h6>หมวดหมู่ยอดนิยม</h6>
+      <div style="position:relative;height:260px"><canvas id="chartGenres"></canvas></div>
+    </div>
+  </div>
+  <div class="col-12">
+    <div class="chart-card">
+      <h6>ประวัติการ scrape</h6>
+      <div style="position:relative;height:200px"><canvas id="chartScrape"></canvas></div>
+    </div>
+  </div>
+</div>
+
+{# ── Recent manga ── #}
+<div class="d-flex align-items-center justify-content-between mt-5 mb-3">
+  <h5 class="mb-0"><i class="bi bi-stars text-pink"></i> เรื่องล่าสุด</h5>
+  <a href="{{ url_for('admin.manga_list') }}" class="btn btn-sm btn-outline-light">ดูทั้งหมด <i class="bi bi-arrow-right"></i></a>
+</div>
+<div class="row row-cols-2 row-cols-md-3 row-cols-lg-4 row-cols-xxl-6 g-3">
+{% for m in recent %}
+  <div class="col">
+    <a class="manga-card" href="{{ url_for('main.detail', slug=m.slug) }}">
+      <div class="cover-wrap"><img referrerpolicy="no-referrer" src="{{ m.cover_url }}"></div>
+      <div class="card-title-wrap"><div class="card-title">{{ m.title }}</div></div>
+    </a>
+  </div>
+{% endfor %}
+</div>
+
+{% endblock %}
+{% block scripts %}
+<script>
+// Animated number counters
+document.querySelectorAll('.count').forEach(el => {
+  const target = +el.dataset.target || 0;
+  const dur = 900; const start = performance.now();
+  function tick(now){
+    const p = Math.min(1,(now-start)/dur);
+    const eased = 1 - Math.pow(1-p, 3);
+    el.textContent = Math.round(target*eased).toLocaleString();
+    if(p<1) requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+});
+
+const isLight = document.documentElement.dataset.bsTheme === 'light';
+Chart.defaults.color = isLight ? '#475569' : '#94a3b8';
+Chart.defaults.borderColor = isLight ? '#e6e8ee' : 'rgba(255,255,255,.06)';
+Chart.defaults.font.family = 'inherit';
+
+const pinkGrad = (ctx)=>{const g=ctx.createLinearGradient(0,0,0,260);g.addColorStop(0,'rgba(236,72,153,.55)');g.addColorStop(1,'rgba(236,72,153,0)');return g;};
+const palette = ['#ec4899','#8b5cf6','#06b6d4','#10b981','#f59e0b','#ef4444','#3b82f6','#84cc16','#f97316','#a855f7'];
+
+fetch('/api/stats/views-daily').then(r=>r.json()).then(d=>{
+  new Chart(document.getElementById('chartViews'),{
+    type:'line',
+    data:{labels:d.labels,datasets:[{label:'Views',data:d.values,fill:true,borderColor:'#ec4899',backgroundColor:(c)=>pinkGrad(c.chart.ctx),tension:.4,pointRadius:0,pointHoverRadius:5,borderWidth:2.5}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{mode:'index',intersect:false}},scales:{y:{beginAtZero:true,grid:{color:'rgba(148,163,184,.1)'}},x:{grid:{display:false}}}}
+  });
+});
+fetch('/api/stats/top-genres').then(r=>r.json()).then(d=>{
+  new Chart(document.getElementById('chartGenres'),{
+    type:'doughnut',
+    data:{labels:d.labels,datasets:[{data:d.values,backgroundColor:palette,borderWidth:0,hoverOffset:8}]},
+    options:{responsive:true,maintainAspectRatio:false,cutout:'62%',plugins:{legend:{position:'right',labels:{boxWidth:10,padding:8,font:{size:11}}}}}
+  });
+});
+fetch('/api/stats/scrape-history').then(r=>r.json()).then(d=>{
+  new Chart(document.getElementById('chartScrape'),{
+    type:'bar',
+    data:{labels:d.labels,datasets:[{label:'เพิ่ม',data:d.added,backgroundColor:'#ec4899',borderRadius:6},{label:'อัปเดต',data:d.updated,backgroundColor:'#8b5cf6',borderRadius:6}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'top',labels:{boxWidth:10}}},scales:{x:{stacked:true,grid:{display:false}},y:{stacked:true,beginAtZero:true,grid:{color:'rgba(148,163,184,.1)'}}}}
+  });
+});
+</script>
+{% endblock %}

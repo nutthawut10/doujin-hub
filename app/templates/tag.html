@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% from "_macros.html" import manga_card, pager %}
+{% block title %}{{ tag.name }}{% endblock %}
+{% block content %}
+<h4 class="mb-3"><i class="bi bi-tag"></i> {{ '#' if kind=='genre' else '' }}{{ tag.name }}
+  <small class="text-muted">({{ kind }})</small></h4>
+<div class="row row-cols-2 row-cols-md-3 row-cols-lg-4 row-cols-xl-6 g-3">
+  {% for m in pagination.items %}{{ manga_card(m) }}{% endfor %}
+</div>
+{{ pager(pagination, 'main.genre' if kind=='genre' else 'main.artist', {'slug': tag.slug}) }}
+{% endblock %}

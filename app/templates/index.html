@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% from "_macros.html" import manga_card, pager %}
+{% block title %}DoujinHub — อ่านโดจินออนไลน์{% endblock %}
+{% block content %}
+
+{# ── Hero ──────────────────────────────────────────── #}
+<div class="hero p-4 p-md-5 mb-5">
+  <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-4">
+    <div>
+      <h1 class="fw-bold mb-2" style="letter-spacing:-.5px">
+        Doujin<span class="text-pink">Hub</span>
+        <span class="text-pink">.</span>
+      </h1>
+      <p class="mb-0" style="color:var(--text-muted);font-size:.95rem">อ่านโดจินออนไลน์ อัปเดตล่าสุดทุกชั่วโมง</p>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+      <a class="sort-pill {% if sort=='new' %}active{% endif %}"
+         href="{{ url_for('main.index', sort='new') }}">
+        <i class="bi bi-clock-history"></i> ใหม่ล่าสุด
+      </a>
+      <a class="sort-pill {% if sort=='popular' %}active{% endif %}"
+         href="{{ url_for('main.index', sort='popular') }}">
+        <i class="bi bi-fire"></i> ยอดนิยม
+      </a>
+    </div>
+  </div>
+</div>
+
+{# ── Grid ──────────────────────────────────────────── #}
+{% if pagination.items %}
+<div class="row row-cols-2 row-cols-md-3 row-cols-lg-4 row-cols-xl-5 row-cols-xxl-6 g-3">
+  {% for m in pagination.items %}{{ manga_card(m) }}{% endfor %}
+</div>
+{{ pager(pagination, 'main.index', {'sort': sort}) }}
+{% else %}
+<div class="text-center py-5" style="color:var(--text-muted)">
+  <i class="bi bi-inbox" style="font-size:4rem;opacity:.3;display:block;margin-bottom:1rem"></i>
+  <p class="mb-0">ยังไม่มีข้อมูล โปรดให้ admin รัน scraper ก่อน</p>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,122 @@
+{% extends "admin/_layout.html" %}
+{% from "_macros.html" import pager %}
+{% block title %}จัดการเรื่อง{% endblock %}
+{% block admin_content %}
+
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+  <h3 class="mb-0">📚 จัดการเรื่อง
+    <span class="badge bg-secondary fs-6 ms-2">{{ pagination.total }}</span>
+  </h3>
+  <form class="d-flex gap-2" action="{{ url_for('admin.manga_list') }}" method="get">
+    <input type="hidden" name="sort" value="{{ sort }}">
+    <input class="form-control form-control-sm" style="width:220px" name="q" value="{{ q }}" placeholder="🔍 ค้นหาชื่อ...">
+    <button class="btn btn-sm btn-outline-light">ค้น</button>
+    {% if q %}<a href="{{ url_for('admin.manga_list', sort=sort) }}" class="btn btn-sm btn-outline-secondary">✕ ล้าง</a>{% endif %}
+  </form>
+</div>
+
+{# Sort tabs #}
+{% set sorts = [
+  ('newest_db',   '🆕 ดึงล่าสุด',      'เรียงตามวันที่ดึงข้อมูลเข้า DB ล่าสุดก่อน'),
+  ('oldest_db',   '🕰 ดึงเก่าสุด',     'เรียงตามวันที่ดึงข้อมูลเข้า DB เก่าที่สุดก่อน (ดึงมาตั้งแต่แรก)'),
+  ('newest_site', '🌐 โพสล่าสุด',      'เรียงตามวันที่โพสบนเว็บต้นฉบับ ล่าสุดก่อน'),
+  ('oldest_site', '📜 โพสเก่าสุด',     'เรียงตามวันที่โพสบนเว็บต้นฉบับ เก่าที่สุดก่อน'),
+  ('views',       '👁 ยอดวิวสูงสุด',   'เรียงตามจำนวนวิว'),
+  ('pages',       '🖼 หน้ามากสุด',     'เรียงตามจำนวนหน้า'),
+] %}
+
+<div class="d-flex flex-wrap gap-1 mb-3">
+  {% for s, label, tip in sorts %}
+  <a href="{{ url_for('admin.manga_list', sort=s, q=q) }}"
+     class="btn btn-sm {% if sort==s %}btn-pink{% else %}btn-outline-secondary{% endif %}"
+     title="{{ tip }}">{{ label }}</a>
+  {% endfor %}
+</div>
+
+{# Sort description banner #}
+{% set sort_tips = {
+  'newest_db':   '🆕 เรียงตามวันที่ <strong>ดึงเข้า DB ล่าสุดก่อน</strong> — เห็นเรื่องใหม่ที่เพิ่งดึงมา',
+  'oldest_db':   '🕰 เรียงตามวันที่ <strong>ดึงเข้า DB เก่าสุดก่อน</strong> — เรื่องแรกที่เคยดึงมาจากเว็บ',
+  'newest_site': '🌐 เรียงตามวันที่ <strong>โพสบนเว็บต้นฉบับ ล่าสุดก่อน</strong> — ตรงกับลำดับบนหน้าหลักของ miku-doujin',
+  'oldest_site': '📜 เรียงตามวันที่ <strong>โพสบนเว็บต้นฉบับ เก่าสุดก่อน</strong> — เรื่องที่โพสตั้งแต่แรกบนเว็บ',
+  'views':       '👁 เรียงตามจำนวน <strong>วิวจากมากไปน้อย</strong>',
+  'pages':       '🖼 เรียงตามจำนวน <strong>หน้าจากมากไปน้อย</strong>',
+} %}
+<div class="alert alert-dark py-2 mb-3 border-secondary" style="font-size:.85rem">
+  {{ sort_tips[sort] | safe }}
+</div>
+
+<div class="table-responsive">
+  <table class="table table-dark table-hover align-middle" style="font-size:.85rem">
+    <thead>
+      <tr>
+        <th style="width:36px">#</th>
+        <th style="width:54px">ปก</th>
+        <th>ชื่อ / Slug</th>
+        <th class="text-center">หน้า</th>
+        <th class="text-center">วิว</th>
+        <th>
+          <span class="{% if sort in ('newest_db','oldest_db') %}text-warning{% endif %}">
+            ดึงเข้า DB
+          </span>
+        </th>
+        <th>
+          <span class="{% if sort in ('newest_site','oldest_site') %}text-info{% endif %}">
+            โพสบนเว็บ
+          </span>
+        </th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for m in pagination.items %}
+    {% set row_num = (pagination.page - 1) * pagination.per_page + loop.index %}
+    <tr>
+      <td class="text-muted">{{ row_num }}</td>
+      <td>
+        {% if m.cover_url %}
+          <img class="thumb-sm" referrerpolicy="no-referrer" src="{{ m.cover_url }}"
+               style="width:40px;height:55px;object-fit:cover;border-radius:4px">
+        {% else %}
+          <div style="width:40px;height:55px;background:#1e2028;border-radius:4px;display:flex;align-items:center;justify-content:center">
+            <i class="bi bi-image text-muted"></i>
+          </div>
+        {% endif %}
+      </td>
+      <td>
+        <a class="link-light text-decoration-none" href="{{ url_for('main.detail', slug=m.slug) }}" target="_blank">{{ m.title }}</a>
+        <div class="small text-muted">{{ m.slug }}</div>
+        {% if m.artist %}<span class="badge bg-secondary me-1" style="font-size:.7rem">{{ m.artist }}</span>{% endif %}
+      </td>
+      <td class="text-center">
+        {% if m.page_count %}
+          <span class="badge bg-dark border border-secondary">{{ m.page_count }}</span>
+        {% else %}
+          <span class="text-muted">—</span>
+        {% endif %}
+      </td>
+      <td class="text-center text-muted">{{ m.views or 0 }}</td>
+      <td class="small {% if sort in ('newest_db','oldest_db') %}text-warning{% else %}text-muted{% endif %}">
+        {{ m.created_at.strftime('%Y-%m-%d %H:%M') if m.created_at else '—' }}
+      </td>
+      <td class="small {% if sort in ('newest_site','oldest_site') %}text-info{% else %}text-muted{% endif %}">
+        {{ m.posted_at.strftime('%Y-%m-%d') if m.posted_at else '—' }}
+      </td>
+      <td class="text-end">
+        <a class="btn btn-sm btn-outline-light py-0 px-2" href="{{ url_for('admin.manga_edit', mid=m.id) }}">
+          <i class="bi bi-pencil"></i>
+        </a>
+        <form class="d-inline" method="post" action="{{ url_for('admin.manga_delete', mid=m.id) }}"
+              onsubmit="return confirm('ลบ {{ m.title[:20] }} จริงหรือไม่?')">
+          <button class="btn btn-sm btn-outline-danger py-0 px-2"><i class="bi bi-trash"></i></button>
+        </form>
+      </td>
+    </tr>
+    {% else %}
+    <tr><td colspan="8" class="text-center text-muted py-5">ไม่พบข้อมูล</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{{ pager(pagination, 'admin.manga_list', {'q': q, 'sort': sort}) }}
+{% endblock %}

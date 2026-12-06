@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% from "_macros.html" import manga_card %}
+{% block title %}{{ manga.title }} — DoujinHub{% endblock %}
+{% block content %}
+
+<div class="row g-4 g-lg-5">
+
+  {# ── Cover column ── #}
+  <div class="col-md-4 col-lg-3">
+    <div class="cover-big" style="position:sticky;top:90px">
+      <img referrerpolicy="no-referrer"
+           src="{{ manga.cover_url or url_for('static', filename='img/placeholder.svg') }}"
+           alt="{{ manga.title }}">
+      <a class="btn btn-pink w-100 mt-3 btn-lg d-flex align-items-center justify-content-center gap-2"
+         href="{{ url_for('reader.read', slug=manga.slug) }}">
+        <i class="bi bi-book-open-fill"></i> เริ่มอ่าน
+      </a>
+    </div>
+  </div>
+
+  {# ── Info column ── #}
+  <div class="col-md-8 col-lg-9">
+
+    {# Title #}
+    <h1 class="h2 fw-bold mb-2" style="letter-spacing:-.3px">{{ manga.title }}</h1>
+
+    {# Stat pills #}
+    <div class="d-flex flex-wrap gap-2 mb-4">
+      <span class="stat-pill"><i class="bi bi-images text-pink"></i> {{ manga.page_count or 0 }} หน้า</span>
+      <span class="stat-pill"><i class="bi bi-eye"></i> {{ manga.views or 0 }} วิว</span>
+      {% if manga.posted_at %}
+        <span class="stat-pill"><i class="bi bi-calendar3"></i> {{ manga.posted_at.strftime('%d %b %Y') }}</span>
+      {% endif %}
+    </div>
+
+    {# Meta block #}
+    <div class="meta-block mb-4">
+      {% if manga.artist %}
+        {% set artist_slug = (manga.tags|selectattr('type','equalto','artist')|map(attribute='slug')|list|first) %}
+        <div class="meta-row">
+          <span class="meta-label"><i class="bi bi-person me-2"></i>ศิลปิน</span>
+          <span class="meta-value">
+            {% if artist_slug %}
+              <a href="{{ url_for('main.artist', slug=artist_slug) }}">{{ manga.artist }}</a>
+            {% else %}{{ manga.artist }}{% endif %}
+          </span>
+        </div>
+      {% endif %}
+      {% if manga.parody %}
+        <div class="meta-row">
+          <span class="meta-label"><i class="bi bi-collection me-2"></i>Series</span>
+          <span class="meta-value">
+            {% if manga.series %}
+              <a href="{{ url_for('main.series', slug=manga.series.slug) }}">{{ manga.parody }}</a>
+            {% else %}{{ manga.parody }}{% endif %}
+          </span>
+        </div>
+      {% endif %}
+      {% set genres = manga.tags|selectattr('type','equalto','genre')|list %}
+      {% if genres %}
+        <div class="meta-row">
+          <span class="meta-label"><i class="bi bi-tags me-2"></i>หมวดหมู่</span>
+          <span class="meta-value d-flex flex-wrap gap-1">
+            {% for t in genres %}
+              <a class="tag-badge" href="{{ url_for('main.genre', slug=t.slug) }}">{{ t.name }}</a>
+            {% endfor %}
+          </span>
+        </div>
+      {% endif %}
+      {% if manga.source_url %}
+        <div class="meta-row">
+          <span class="meta-label"><i class="bi bi-link-45deg me-2"></i>ที่มา</span>
+          <span class="meta-value" style="word-break:break-all;font-size:.82rem">
+            <a href="{{ manga.source_url }}" target="_blank" rel="noopener">{{ manga.source_url }}</a>
+          </span>
+        </div>
+      {% endif %}
+    </div>
+
+    {% if manga.description %}
+      <div class="meta-block mb-4">
+        <h6 class="section-title mb-3">เรื่องย่อ</h6>
+        <p style="color:var(--text-muted);font-size:.9rem;line-height:1.7;margin:0">{{ manga.description }}</p>
+      </div>
+    {% endif %}
+
+    {# Preview pages #}
+    {% set pages_list = manga.pages.limit(16).all() %}
+    {% if pages_list %}
+    <h6 class="section-title mb-3"><i class="bi bi-grid-3x3-gap ms-1"></i> ตัวอย่างหน้า</h6>
+    <div class="row row-cols-3 row-cols-sm-4 row-cols-md-5 row-cols-lg-8 g-2">
+      {% for p in pages_list %}
+      <div class="col">
+        <a href="{{ url_for('reader.read', slug=manga.slug, page_num=p.page_number) }}"
+           class="d-block overflow-hidden rounded" style="aspect-ratio:3/4;background:#060810">
+          <img class="w-100 h-100 object-fit-cover" style="transition:transform .3s;object-fit:cover"
+               loading="lazy" referrerpolicy="no-referrer" src="{{ p.image_url }}"
+               onmouseover="this.style.transform='scale(1.08)'"
+               onmouseout="this.style.transform='scale(1)'">
+        </a>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+  </div>
+</div>
+
+{# Related #}
+{% if related %}
+<div class="mt-5">
+  <h6 class="section-title mb-3">เรื่องที่เกี่ยวข้อง</h6>
+  <div class="row row-cols-2 row-cols-md-4 row-cols-lg-6 g-3">
+    {% for m in related %}{{ manga_card(m) }}{% endfor %}
+  </div>
+</div>
+{% endif %}
+
+{% endblock %}

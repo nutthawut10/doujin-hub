@@ -1,0 +1,35 @@
+{% macro manga_card(m) %}
+<div class="col">
+  <a class="manga-card" href="{{ url_for('main.detail', slug=m.slug) }}">
+    <div class="cover-wrap">
+      <img loading="lazy" src="{{ m.cover_url or url_for('static', filename='img/placeholder.svg') }}" alt="{{ m.title }}" referrerpolicy="no-referrer">
+      <span class="badge bg-dark page-badge"><i class="bi bi-images"></i> {{ m.page_count or 0 }}</span>
+      {% if m.views %}<span class="badge bg-pink view-badge"><i class="bi bi-eye"></i> {{ m.views }}</span>{% endif %}
+    </div>
+    <div class="card-title-wrap">
+      <div class="card-title" title="{{ m.title }}">{{ m.title }}</div>
+      {% if m.artist %}<div class="card-sub text-muted small"><i class="bi bi-person"></i> {{ m.artist }}</div>{% endif %}
+    </div>
+  </a>
+</div>
+{% endmacro %}
+
+{% macro pager(pagination, endpoint, args={}) %}
+{% if pagination.pages > 1 %}
+<nav class="mt-4"><ul class="pagination justify-content-center">
+  {% if pagination.has_prev %}
+  <li class="page-item"><a class="page-link" href="{{ url_for(endpoint, page=pagination.prev_num, **args) }}">«</a></li>
+  {% endif %}
+  {% for p in pagination.iter_pages(left_edge=1, right_edge=1, left_current=2, right_current=2) %}
+    {% if p %}
+      <li class="page-item {% if p == pagination.page %}active{% endif %}">
+        <a class="page-link" href="{{ url_for(endpoint, page=p, **args) }}">{{ p }}</a>
+      </li>
+    {% else %}<li class="page-item disabled"><span class="page-link">…</span></li>{% endif %}
+  {% endfor %}
+  {% if pagination.has_next %}
+  <li class="page-item"><a class="page-link" href="{{ url_for(endpoint, page=pagination.next_num, **args) }}">»</a></li>
+  {% endif %}
+</ul></nav>
+{% endif %}
+{% endmacro %}

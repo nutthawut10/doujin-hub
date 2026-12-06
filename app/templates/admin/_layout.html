@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block content %}
+{% set ep = request.endpoint or '' %}
+{% set nav = [
+  ('admin.dashboard',  'Dashboard',     'bi-speedometer2'),
+  ('admin.manga_list', 'จัดการเรื่อง', 'bi-book'),
+  ('admin.tags',       'Tags / Genres', 'bi-tags'),
+  ('admin.series_list','Series',        'bi-collection'),
+  ('admin.scraper',    'Scraper',       'bi-cloud-download'),
+  ('admin.users',      'Users',         'bi-people'),
+] %}
+<div class="admin-shell">
+  <!-- Sidebar (off-canvas on mobile) -->
+  <aside class="admin-sidebar" id="adminSidebar">
+    <div class="admin-brand">
+      <span class="logo-dot"></span>
+      <div>
+        <div class="brand-name">Admin</div>
+        <div class="brand-sub">DoujinHub Console</div>
+      </div>
+      <button class="btn-close btn-close-white d-lg-none ms-auto" type="button" onclick="toggleAdminSidebar()" aria-label="Close"></button>
+    </div>
+    <nav class="admin-nav">
+      {% for endpoint, label, icon in nav %}
+      {% set active = (ep == endpoint) or (endpoint=='admin.manga_list' and ep=='admin.manga_edit') %}
+      <a class="admin-nav-item {% if active %}active{% endif %}" href="{{ url_for(endpoint) }}">
+        <i class="bi {{ icon }}"></i><span>{{ label }}</span>
+        {% if active %}<span class="active-bar"></span>{% endif %}
+      </a>
+      {% endfor %}
+    </nav>
+    <div class="admin-foot">
+      <a href="{{ url_for('main.index') }}" class="text-muted small"><i class="bi bi-arrow-left"></i> กลับหน้าเว็บ</a>
+    </div>
+  </aside>
+  <div class="admin-backdrop" onclick="toggleAdminSidebar()"></div>
+
+  <!-- Main -->
+  <main class="admin-main">
+    <div class="admin-topbar">
+      <button class="btn btn-sm btn-outline-light d-lg-none me-2" onclick="toggleAdminSidebar()"><i class="bi bi-list"></i></button>
+      <div>
+        <div class="topbar-crumb text-muted small">Admin</div>
+        <h5 class="mb-0">{% block page_title %}{{ self.title() }}{% endblock %}</h5>
+      </div>
+      <div class="ms-auto d-flex align-items-center gap-2">
+        <span class="badge rounded-pill chip"><i class="bi bi-person-circle"></i> {{ current_user.username }}</span>
+        <a class="btn btn-sm btn-outline-light" href="{{ url_for('auth.logout') }}"><i class="bi bi-box-arrow-right"></i></a>
+      </div>
+    </div>
+    <div class="admin-content">
+      {% block admin_content %}{% endblock %}
+    </div>
+  </main>
+</div>
+<script>
+function toggleAdminSidebar(){document.body.classList.toggle('admin-sb-open');}
+</script>
+{% endblock %}

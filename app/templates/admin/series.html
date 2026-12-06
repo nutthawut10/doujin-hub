@@ -1,0 +1,14 @@
+{% extends "admin/_layout.html" %}
+{% block title %}Series{% endblock %}
+{% block admin_content %}
+<h3 class="mb-3">Series</h3>
+<table class="table table-dark table-sm">
+<thead><tr><th>#</th><th>ชื่อ</th><th>Slug</th><th>จำนวนเรื่อง</th></tr></thead>
+<tbody>
+{% for s, c in rows %}
+<tr><td>{{ s.id }}</td>
+  <td><a class="link-light" href="{{ url_for('main.series', slug=s.slug) }}">{{ s.name }}</a></td>
+  <td class="text-muted small">{{ s.slug }}</td><td>{{ c }}</td></tr>
+{% endfor %}
+</tbody></table>
+{% endblock %}

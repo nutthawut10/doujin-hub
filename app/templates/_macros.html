@@ -16,8 +16,8 @@
 
 {% macro pager(pagination, endpoint, args={}) %}
 {% if pagination.pages > 1 %}
-<nav class="mt-4" aria-label="การแบ่งหน้า">
-  <ul class="pagination justify-content-center">
+<nav class="mt-3 mt-md-4" aria-label="การแบ่งหน้า">
+  <ul class="pagination justify-content-center mb-0">
     {% if pagination.has_prev %}
     <li class="page-item">
       <a class="page-link" href="{{ url_for(endpoint, page=pagination.prev_num, **args) }}" aria-label="หน้าก่อนหน้า">
@@ -25,7 +25,7 @@
       </a>
     </li>
     {% endif %}
-    {% for p in pagination.iter_pages(left_edge=1, right_edge=1, left_current=2, right_current=2) %}
+    {% for p in pagination.iter_pages(left_edge=1, right_edge=1, left_current=1, right_current=1) %}
       {% if p %}
         <li class="page-item {% if p == pagination.page %}active{% endif %}">
           <a class="page-link" href="{{ url_for(endpoint, page=p, **args) }}">{{ p }}</a>

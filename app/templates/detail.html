@@ -11,7 +11,7 @@
       <img loading="eager" decoding="async" referrerpolicy="no-referrer"
            src="{{ manga.cover_url or url_for('static', filename='img/placeholder.svg') }}"
            alt="{{ manga.title }}">
-      <a class="btn btn-pink w-100 mt-3 btn-lg rounded-pill d-flex align-items-center justify-content-center gap-2"
+      <a class="btn btn-pink detail-read-btn w-100 mt-2 mt-md-3 rounded-pill d-flex align-items-center justify-content-center gap-2"
          href="{{ url_for('reader.read', slug=manga.slug) }}">
         <i class="bi bi-book-open-fill"></i> เริ่มอ่าน
       </a>
@@ -21,10 +21,10 @@
   {# ── Info column ── #}
   <div style="min-width:0">
 
-    <h1 class="h2 fw-bold mb-3" style="letter-spacing:-0.4px;line-height:1.25">{{ manga.title }}</h1>
+    <h1 class="detail-title fw-bold mb-2 mb-md-3">{{ manga.title }}</h1>
 
     {# Stat pills #}
-    <div class="d-flex flex-wrap gap-2 mb-4">
+    <div class="d-flex flex-wrap gap-1 gap-md-2 mb-3 mb-md-4">
       <span class="stat-pill"><i class="bi bi-images text-pink"></i> {{ manga.page_count or 0 }} หน้า</span>
       <span class="stat-pill"><i class="bi bi-eye"></i> {{ manga.views or 0 }} วิว</span>
       {% if manga.posted_at %}
@@ -33,11 +33,11 @@
     </div>
 
     {# Meta block #}
-    <div class="meta-block mb-4">
+    <div class="meta-block mb-3 mb-md-4">
       {% if manga.artist %}
         {% set artist_slug = (manga.tags|selectattr('type','equalto','artist')|map(attribute='slug')|list|first) %}
         <div class="meta-row">
-          <span class="meta-label"><i class="bi bi-person me-2"></i>ศิลปิน</span>
+          <span class="meta-label"><i class="bi bi-person me-1"></i>ศิลปิน</span>
           <span class="meta-value">
             {% if artist_slug %}
               <a href="{{ url_for('main.artist', slug=artist_slug) }}">{{ manga.artist }}</a>
@@ -47,7 +47,7 @@
       {% endif %}
       {% if manga.parody %}
         <div class="meta-row">
-          <span class="meta-label"><i class="bi bi-collection me-2"></i>Series</span>
+          <span class="meta-label"><i class="bi bi-collection me-1"></i>Series</span>
           <span class="meta-value">
             {% if manga.series %}
               <a href="{{ url_for('main.series', slug=manga.series.slug) }}">{{ manga.parody }}</a>
@@ -58,8 +58,8 @@
       {% set genres = manga.tags|selectattr('type','equalto','genre')|list %}
       {% if genres %}
         <div class="meta-row">
-          <span class="meta-label"><i class="bi bi-tags me-2"></i>หมวดหมู่</span>
-          <span class="meta-value d-flex flex-wrap gap-2">
+          <span class="meta-label"><i class="bi bi-tags me-1"></i>หมวดหมู่</span>
+          <span class="meta-value d-flex flex-wrap gap-1 gap-md-2">
             {% for t in genres %}
               <a class="tag-badge" href="{{ url_for('main.genre', slug=t.slug) }}">{{ t.name }}</a>
             {% endfor %}
@@ -68,8 +68,8 @@
       {% endif %}
       {% if manga.source_url %}
         <div class="meta-row">
-          <span class="meta-label"><i class="bi bi-link-45deg me-2"></i>ที่มา</span>
-          <span class="meta-value" style="word-break:break-all;font-size:.82rem">
+          <span class="meta-label"><i class="bi bi-link-45deg me-1"></i>ที่มา</span>
+          <span class="meta-value" style="word-break:break-all;font-size:.78rem">
             <a href="{{ manga.source_url }}" target="_blank" rel="noopener">{{ manga.source_url }}</a>
           </span>
         </div>
@@ -77,16 +77,16 @@
     </div>
 
     {% if manga.description %}
-      <div class="meta-block mb-4">
-        <h6 class="section-title mb-3">เรื่องย่อ</h6>
-        <p style="color:var(--text-secondary);font-size:.92rem;line-height:1.7;margin:0">{{ manga.description }}</p>
+      <div class="meta-block mb-3 mb-md-4">
+        <h6 class="section-title mb-2">เรื่องย่อ</h6>
+        <p style="color:var(--text-secondary);font-size:.88rem;line-height:1.65;margin:0">{{ manga.description }}</p>
       </div>
     {% endif %}
 
     {# Preview pages #}
     {% set pages_list = manga.pages.limit(16).all() %}
     {% if pages_list %}
-    <h6 class="section-title mb-3"><i class="bi bi-grid-3x3-gap ms-1"></i> ตัวอย่างหน้า</h6>
+    <h6 class="section-title mb-2 mb-md-3"><i class="bi bi-grid-3x3-gap ms-1"></i> ตัวอย่างหน้า</h6>
     <div class="preview-grid">
       {% for p in pages_list %}
       <a href="{{ url_for('reader.read', slug=manga.slug, page_num=p.page_number) }}"
@@ -103,8 +103,8 @@
 
 {# Related #}
 {% if related %}
-<section class="mt-5">
-  <h6 class="section-title mb-3">เรื่องที่เกี่ยวข้อง</h6>
+<section class="mt-4 mt-md-5">
+  <h6 class="section-title mb-2 mb-md-3">เรื่องที่เกี่ยวข้อง</h6>
   <div class="manga-grid">
     {% for m in related %}{{ manga_card(m) }}{% endfor %}
   </div>

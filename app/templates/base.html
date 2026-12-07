@@ -16,62 +16,65 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 {% block head %}{% endblock %}
 </head>
-<body>
+<body class="{% if current_user.is_authenticated %}has-tabbar{% endif %}">
 {% set ep = request.endpoint or '' %}
 {% set cur_sort = request.args.get('sort', 'new') %}
 
 <nav class="navbar navbar-expand-lg sticky-top app-navbar">
-  <div class="container">
+  <div class="container px-2 px-sm-3">
     <a class="navbar-brand" href="{{ url_for('main.index') }}">
       <i class="bi bi-book-half"></i><span>DoujinHub</span>
     </a>
 
-    {# Quick mobile controls (theme + menu) #}
-    <div class="d-flex align-items-center gap-2 d-lg-none">
-      <button type="button" data-theme-toggle class="btn btn-glass btn-icon-circle" title="สลับโหมด">
-        <i class="bi bi-moon-stars-fill"></i>
-      </button>
-      <button class="btn btn-glass btn-icon-circle" type="button" data-bs-toggle="collapse" data-bs-target="#nav" aria-label="เปิดเมนู">
-        <i class="bi bi-list fs-5"></i>
-      </button>
-    </div>
-
-    <div class="collapse navbar-collapse" id="nav">
-      <ul class="navbar-nav me-auto gap-1 mt-2 mt-lg-0">
-        <li class="nav-item">
-          <a class="nav-link {% if ep == 'main.index' and cur_sort != 'popular' %}active{% endif %}" href="{{ url_for('main.index') }}">
-            <i class="bi bi-house-door me-1"></i>หน้าหลัก
-          </a>
-        </li>
-        <li class="nav-item">
-          <a class="nav-link {% if ep == 'main.index' and cur_sort == 'popular' %}active{% endif %}" href="{{ url_for('main.index', sort='popular') }}">
-            <i class="bi bi-fire me-1"></i>ยอดนิยม
-          </a>
-        </li>
-        <li class="nav-item">
-          <a class="nav-link {% if ep == 'main.all_genres' %}active{% endif %}" href="{{ url_for('main.all_genres') }}">
-            <i class="bi bi-tags me-1"></i>หมวดหมู่
-          </a>
-        </li>
-      </ul>
-
-      <div class="d-flex flex-column flex-lg-row align-items-stretch align-items-lg-center gap-2 mt-2 mt-lg-0">
-        <form class="nav-search-form" role="search" action="{{ url_for('main.search') }}" method="get">
-          <input class="nav-search-input" type="search" name="q"
-                 placeholder="ค้นหาเรื่อง, ศิลปิน..." value="{{ request.args.get('q','') }}"
-                 aria-label="ค้นหา">
-          <button class="nav-search-btn" type="submit" aria-label="ค้นหา">
-            <i class="bi bi-search"></i>
-          </button>
-        </form>
-
-        <button id="themeToggle" type="button" data-theme-toggle
-                class="btn btn-glass btn-icon-circle d-none d-lg-inline-flex"
-                title="สลับโหมด">
+    {% if current_user.is_authenticated %}
+      {# Quick mobile controls (theme + logout + menu) #}
+      <div class="d-flex align-items-center gap-2 d-lg-none">
+        <button type="button" data-theme-toggle class="btn btn-glass btn-icon-circle" title="สลับโหมด" aria-label="สลับโหมด">
           <i class="bi bi-moon-stars-fill"></i>
         </button>
+        <a class="btn btn-glass btn-icon-circle" href="{{ url_for('auth.logout') }}" title="ออกจากระบบ" aria-label="ออกจากระบบ">
+          <i class="bi bi-box-arrow-right"></i>
+        </a>
+        <button class="btn btn-glass btn-icon-circle" type="button" data-bs-toggle="collapse" data-bs-target="#nav" aria-label="เปิดเมนู">
+          <i class="bi bi-list fs-5"></i>
+        </button>
+      </div>
 
-        {% if current_user.is_authenticated %}
+      <div class="collapse navbar-collapse" id="nav">
+        <ul class="navbar-nav me-auto gap-1 mt-2 mt-lg-0">
+          <li class="nav-item">
+            <a class="nav-link {% if ep == 'main.index' and cur_sort != 'popular' %}active{% endif %}" href="{{ url_for('main.index') }}">
+              <i class="bi bi-house-door me-1"></i>หน้าหลัก
+            </a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link {% if ep == 'main.index' and cur_sort == 'popular' %}active{% endif %}" href="{{ url_for('main.index', sort='popular') }}">
+              <i class="bi bi-fire me-1"></i>ยอดนิยม
+            </a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link {% if ep == 'main.all_genres' %}active{% endif %}" href="{{ url_for('main.all_genres') }}">
+              <i class="bi bi-tags me-1"></i>หมวดหมู่
+            </a>
+          </li>
+        </ul>
+
+        <div class="d-flex flex-column flex-lg-row align-items-stretch align-items-lg-center gap-2 mt-2 mt-lg-0 pb-2 pb-lg-0">
+          <form class="nav-search-form" role="search" action="{{ url_for('main.search') }}" method="get">
+            <input class="nav-search-input" type="search" name="q"
+                   placeholder="ค้นหาเรื่อง, ศิลปิน..." value="{{ request.args.get('q','') }}"
+                   aria-label="ค้นหา">
+            <button class="nav-search-btn" type="submit" aria-label="ค้นหา">
+              <i class="bi bi-search"></i>
+            </button>
+          </form>
+
+          <button id="themeToggle" type="button" data-theme-toggle
+                  class="btn btn-glass btn-icon-circle d-none d-lg-inline-flex"
+                  title="สลับโหมด" aria-label="สลับโหมด">
+            <i class="bi bi-moon-stars-fill"></i>
+          </button>
+
           <div class="d-flex align-items-center gap-2 flex-wrap">
             <span class="user-pill">
               <i class="bi bi-person-circle text-pink"></i>
@@ -82,26 +85,31 @@
                 <i class="bi bi-speedometer2 me-1"></i>Admin
               </a>
             {% endif %}
-            <a class="btn btn-glass btn-icon-circle" href="{{ url_for('auth.logout') }}" title="ออกจากระบบ" aria-label="ออกจากระบบ">
+            <a class="btn btn-glass btn-icon-circle d-none d-lg-inline-flex" href="{{ url_for('auth.logout') }}" title="ออกจากระบบ" aria-label="ออกจากระบบ">
               <i class="bi bi-box-arrow-right"></i>
             </a>
           </div>
-        {% else %}
-          <div class="d-flex align-items-center gap-2">
-            <a class="btn btn-sm btn-glass rounded-pill px-3" href="{{ url_for('auth.login') }}">
-              <i class="bi bi-box-arrow-in-right me-1"></i>เข้าสู่ระบบ
-            </a>
-            <a class="btn btn-sm btn-pink rounded-pill px-3" href="{{ url_for('auth.register') }}">
-              <i class="bi bi-person-plus me-1"></i>สมัครสมาชิก
-            </a>
-          </div>
+        </div>
+      </div>
+    {% else %}
+      {# Minimal uncluttered header when logged out #}
+      <div class="d-flex align-items-center gap-2">
+        <button id="themeToggle" type="button" data-theme-toggle
+                class="btn btn-glass btn-icon-circle"
+                title="สลับโหมด" aria-label="สลับโหมด">
+          <i class="bi bi-moon-stars-fill"></i>
+        </button>
+        {% if ep not in ('auth.login', 'auth.register') %}
+          <a class="btn btn-sm btn-pink rounded-pill px-3" href="{{ url_for('auth.login') }}">
+            <i class="bi bi-box-arrow-in-right me-1"></i>เข้าสู่ระบบ
+          </a>
         {% endif %}
       </div>
-    </div>
+    {% endif %}
   </div>
 </nav>
 
-<main class="container app-main-container py-3 py-md-4">
+<main class="container app-main-container py-2 py-md-4 px-2 px-sm-3">
   {% with msgs = get_flashed_messages(with_categories=true) %}
     {% for cat, msg in msgs %}
       <div class="alert alert-{{ cat }} alert-dismissible fade show" role="alert">
@@ -114,14 +122,15 @@
 </main>
 
 <footer class="site-footer">
-  <div class="container">
-    <div class="footer-brand mb-2">📚 DoujinHub</div>
+  <div class="container px-2 px-sm-3">
+    <div class="footer-brand mb-1">📚 DoujinHub</div>
     <div>ระบบอ่านโดจินออนไลน์ · Powered by Flask ·
       Source: <a href="https://miku-doujin.com" target="_blank" rel="noopener">miku-doujin.com</a>
     </div>
   </div>
 </footer>
 
+{% if current_user.is_authenticated %}
 {# ── Floating iOS Liquid Glass Bottom Tab Bar (Mobile & Fold) ── #}
 <nav class="ios-tabbar" aria-label="เมนูหลัก">
   <a class="ios-tab-item {% if ep == 'main.index' and cur_sort != 'popular' %}active{% endif %}"
@@ -144,27 +153,20 @@
     <i class="bi bi-search"></i>
     <span>ค้นหา</span>
   </a>
-  {% if current_user.is_authenticated %}
-    {% if current_user.is_admin %}
-      <a class="ios-tab-item {% if ep.startswith('admin.') %}active{% endif %}"
-         href="{{ url_for('admin.dashboard') }}">
-        <i class="bi bi-speedometer2"></i>
-        <span>Admin</span>
-      </a>
-    {% else %}
-      <a class="ios-tab-item" href="{{ url_for('auth.logout') }}" title="{{ current_user.username }} — ออกจากระบบ">
-        <i class="bi bi-person-check-fill"></i>
-        <span>{{ current_user.username[:8] }}</span>
-      </a>
-    {% endif %}
+  {% if current_user.is_admin %}
+    <a class="ios-tab-item {% if ep.startswith('admin.') %}active{% endif %}"
+       href="{{ url_for('admin.dashboard') }}">
+      <i class="bi bi-speedometer2"></i>
+      <span>Admin</span>
+    </a>
   {% else %}
-    <a class="ios-tab-item {% if ep in ('auth.login', 'auth.register') %}active{% endif %}"
-       href="{{ url_for('auth.login') }}">
-      <i class="bi bi-person-circle"></i>
-      <span>บัญชี</span>
+    <a class="ios-tab-item" href="{{ url_for('auth.logout') }}" title="{{ current_user.username }} — ออกจากระบบ">
+      <i class="bi bi-person-check-fill"></i>
+      <span>{{ current_user.username[:8] }}</span>
     </a>
   {% endif %}
 </nav>
+{% endif %}
 
 {# ── Floating Scroll to Top ── #}
 <button id="scrollTopBtn" class="scroll-top-btn" type="button" aria-label="กลับด้านบน" title="กลับด้านบน">

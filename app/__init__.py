@@ -1,7 +1,8 @@
 import os
 import time
 from types import SimpleNamespace
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, redirect, request, url_for
+from flask_login import current_user
 from sqlalchemy import func, text
 from werkzeug.middleware.proxy_fix import ProxyFix
 
@@ -123,6 +124,31 @@ def create_app(config_class=Config):
         resp.headers["Cache-Control"] = "no-store"
         return resp, status_code
 
+    # Enforce global authentication on all routes except auth, static, and health checks
+    _public_endpoints = frozenset({
+        "auth.login",
+        "auth.register",
+        "auth.logout",
+        "static",
+        "health",
+        "api.api_health",
+    })
+
+    @app.before_request
+    def require_login_everywhere():
+        if request.path in ("/health", "/api/health"):
+            return None
+        if request.endpoint in _public_endpoints:
+            return None
+        if current_user.is_authenticated:
+            return None
+        if request.path.startswith("/api/") or request.path == "/api":
+            resp = jsonify({"error": "authentication required"})
+            resp.headers["Cache-Control"] = "no-store"
+            return resp, 401
+        next_target = request.full_path if request.query_string else request.path
+        return redirect(url_for("auth.login", next=next_target))
+
     # Security & caching headers
     @app.after_request
     def add_security_headers(response):
@@ -142,8 +168,13 @@ def create_app(config_class=Config):
                 "Strict-Transport-Security",
                 "max-age=31536000; includeSubDomains",
             )
-        if request.path.startswith("/static/") and "Cache-Control" not in response.headers:
-            response.headers["Cache-Control"] = "public, max-age=604800"
+        if request.path.startswith("/static/"):
+            if "Cache-Control" not in response.headers:
+                response.headers["Cache-Control"] = "public, max-age=604800"
+        else:
+            content_type = (response.headers.get("Content-Type") or "").lower()
+            if "text/html" in content_type:
+                response.headers["Cache-Control"] = "private, no-store"
         return response
 
     # Context processors (with lightweight 5-minute TTL cache)

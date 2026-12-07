@@ -4,13 +4,13 @@
 {% block content %}
 
 {# ── Liquid Glass Hero ──────────────────────────────── #}
-<section class="hero p-4 p-md-5 mb-4">
-  <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 gap-md-4 position-relative" style="z-index:1">
-    <div>
-      <h1 class="fw-bold mb-2">
+<section class="hero p-3 p-md-4 mb-3 mb-md-4">
+  <div class="hero-bar d-flex flex-wrap align-items-center justify-content-between gap-2 gap-md-3 position-relative" style="z-index:1">
+    <div class="hero-brand-wrap">
+      <h1 class="fw-bold mb-0 mb-md-1">
         Doujin<span class="text-pink">Hub</span><span class="text-pink">.</span>
       </h1>
-      <p class="lead mb-0">อ่านโดจินออนไลน์ ภาพชัด โหลดไว อัปเดตล่าสุดทุกชั่วโมง</p>
+      <p class="lead mb-0 d-none d-sm-block">อ่านโดจินออนไลน์ ภาพชัด โหลดไว อัปเดตล่าสุดทุกชั่วโมง</p>
     </div>
     <div class="segmented-control" role="tablist" aria-label="เรียงลำดับ">
       <a class="sort-pill {% if sort=='new' %}active{% endif %}"

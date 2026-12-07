@@ -3,59 +3,83 @@
 
 {% block head %}
 <style>
-  .auth-shell {
-    min-height: calc(100vh - 220px);
+  .app-navbar,
+  .site-footer,
+  .ios-tabbar,
+  .scroll-top-btn {
+    display: none !important;
+  }
+  body {
+    padding-bottom: 0 !important;
+  }
+  .app-main-container {
+    min-height: 100dvh;
     display: flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
-    padding: 1.25rem 0;
+    padding: 0.75rem !important;
+  }
+  .app-main-container > .alert {
+    width: 100%;
+    max-width: 390px;
+    padding: 0.6rem 2.25rem 0.6rem 0.85rem;
+    font-size: 0.84rem;
+    border-radius: 12px;
+    margin-bottom: 0.6rem;
   }
   .auth-card {
     width: 100%;
-    max-width: 450px;
-    background: var(--bg-glass, rgba(15, 19, 24, 0.78));
-    backdrop-filter: blur(24px) saturate(180%);
-    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    max-width: 390px;
+    background: var(--bg-glass, rgba(15, 19, 24, 0.82));
+    backdrop-filter: blur(22px) saturate(180%);
+    -webkit-backdrop-filter: blur(22px) saturate(180%);
     border: 1px solid var(--border-2, rgba(255, 255, 255, 0.12));
-    border-radius: 26px;
-    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.32);
-    padding: 2rem 1.75rem;
+    border-radius: 22px;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.32);
+    padding: 1.35rem 1.25rem;
+  }
+  .auth-header {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
   }
   .auth-icon-badge {
-    width: 58px;
-    height: 58px;
-    border-radius: 18px;
-    margin: 0 auto 1rem;
+    width: 42px;
+    height: 42px;
+    flex-shrink: 0;
+    border-radius: 12px;
     display: flex;
     align-items: center;
     justify-content: center;
     background: linear-gradient(135deg, var(--pink, #ec4899), var(--purple, #a855f7));
     color: #fff;
-    font-size: 1.5rem;
-    box-shadow: 0 10px 26px rgba(236, 72, 153, 0.35);
+    font-size: 1.15rem;
+    box-shadow: 0 6px 18px rgba(236, 72, 153, 0.32);
   }
   .auth-title {
     font-weight: 700;
-    font-size: 1.45rem;
+    font-size: 1.2rem;
     letter-spacing: -0.02em;
-    margin-bottom: 0.25rem;
+    margin: 0;
+    line-height: 1.2;
   }
   .auth-subtitle {
     color: var(--text-muted, #64748b);
-    font-size: 0.9rem;
-    margin-bottom: 1.5rem;
+    font-size: 0.8rem;
+    margin: 0.1rem 0 0;
   }
   .ios-field {
-    position: relative;
-    margin-bottom: 1rem;
+    margin-bottom: 0.65rem;
   }
   .ios-label {
     display: block;
-    font-size: 0.82rem;
+    font-size: 0.76rem;
     font-weight: 600;
     color: var(--text-muted, #94a3b8);
-    margin-bottom: 0.4rem;
-    padding-left: 0.15rem;
+    margin-bottom: 0.25rem;
+    padding-left: 0.1rem;
   }
   .ios-input-wrap {
     position: relative;
@@ -64,26 +88,27 @@
   }
   .ios-input-icon {
     position: absolute;
-    left: 14px;
+    left: 13px;
     color: var(--text-muted, #64748b);
-    font-size: 1rem;
+    font-size: 0.92rem;
     pointer-events: none;
   }
   .ios-input {
     width: 100%;
-    height: 48px;
-    border-radius: 14px;
+    min-height: 44px;
+    height: 45px;
+    border-radius: 12px;
     border: 1px solid var(--border-2, rgba(255, 255, 255, 0.12));
     background: var(--bg-card-2, rgba(20, 25, 32, 0.85));
     color: var(--text, #e2e8f0);
-    padding: 0 2.75rem 0 2.65rem;
-    font-size: 0.95rem;
-    transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
+    padding: 0 2.65rem 0 2.4rem;
+    font-size: 1rem;
+    transition: border-color 0.2s, box-shadow 0.2s;
   }
   .ios-input:focus {
     outline: none;
     border-color: var(--pink, #ec4899);
-    box-shadow: 0 0 0 4px rgba(236, 72, 153, 0.16);
+    box-shadow: 0 0 0 3px rgba(236, 72, 153, 0.16);
   }
   .ios-input.is-invalid {
     border-color: #ef4444;
@@ -91,54 +116,47 @@
   }
   .ios-error {
     color: #f87171;
-    font-size: 0.78rem;
-    margin-top: 0.35rem;
-    padding-left: 0.15rem;
+    font-size: 0.74rem;
+    margin-top: 0.25rem;
+    padding-left: 0.1rem;
     display: flex;
     align-items: center;
-    gap: 0.3rem;
-  }
-  .ios-hint {
-    color: var(--text-muted, #64748b);
-    font-size: 0.76rem;
-    margin-top: 0.3rem;
-    padding-left: 0.15rem;
+    gap: 0.25rem;
   }
   .ios-toggle-pw {
     position: absolute;
-    right: 8px;
-    width: 34px;
-    height: 34px;
+    right: 5px;
+    width: 36px;
+    height: 36px;
     border: none;
     background: transparent;
     color: var(--text-muted, #64748b);
-    border-radius: 10px;
+    border-radius: 9px;
     display: flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    transition: color 0.15s, background 0.15s;
   }
   .ios-toggle-pw:hover {
     color: var(--text, #e2e8f0);
     background: var(--border, rgba(255, 255, 255, 0.06));
   }
   .ios-submit {
-    height: 48px;
-    border-radius: 14px;
+    min-height: 44px;
+    height: 45px;
+    border-radius: 12px;
     font-weight: 600;
-    font-size: 0.98rem;
-    letter-spacing: 0.01em;
-    margin-top: 0.5rem;
+    font-size: 0.95rem;
+    margin-top: 0.45rem;
   }
   .auth-divider {
     height: 1px;
     background: var(--border, rgba(255, 255, 255, 0.08));
-    margin: 1.5rem 0 1.25rem;
+    margin: 0.9rem 0 0.75rem;
   }
   .auth-switch {
     text-align: center;
-    font-size: 0.9rem;
+    font-size: 0.84rem;
     color: var(--text-muted, #64748b);
   }
   .auth-switch a {
@@ -149,149 +167,158 @@
   .auth-switch a:hover {
     text-decoration: underline;
   }
-  @media (max-width: 480px) {
+  @media (max-width: 420px) {
+    .app-main-container {
+      padding: 0.5rem 0.65rem !important;
+    }
     .auth-card {
-      padding: 1.6rem 1.25rem;
-      border-radius: 22px;
+      padding: 1.1rem 1rem;
+      border-radius: 18px;
+    }
+    .auth-header {
+      margin-bottom: 0.8rem;
+    }
+    .ios-field {
+      margin-bottom: 0.55rem;
+    }
+    .ios-input,
+    .ios-submit {
+      height: 44px;
     }
   }
 </style>
 {% endblock %}
 
 {% block content %}
-<div class="auth-shell">
-  <div class="auth-card">
-    <div class="text-center">
-      <div class="auth-icon-badge">
-        <i class="bi bi-person-plus-fill"></i>
-      </div>
+<div class="auth-card">
+  <div class="auth-header">
+    <div class="auth-icon-badge">
+      <i class="bi bi-person-plus-fill"></i>
+    </div>
+    <div>
       <h1 class="auth-title">สร้างบัญชีใหม่</h1>
-      <p class="auth-subtitle">สมัครสมาชิก DoujinHub ฟรีภายในไม่กี่วินาที</p>
+      <p class="auth-subtitle">สมัครสมาชิก DoujinHub</p>
     </div>
+  </div>
 
-    <form method="post" action="{{ url_for('auth.register', next=next_url or None) }}" novalidate>
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      {% if next_url %}
-        <input type="hidden" name="next" value="{{ next_url }}">
+  <form method="post" action="{{ url_for('auth.register', next=next_url or None) }}" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% if next_url %}
+      <input type="hidden" name="next" value="{{ next_url }}">
+    {% endif %}
+
+    <div class="ios-field">
+      <label class="ios-label" for="reg-username">ชื่อผู้ใช้</label>
+      <div class="ios-input-wrap">
+        <i class="bi bi-person ios-input-icon"></i>
+        <input
+          id="reg-username"
+          class="ios-input {% if errors.get('username') %}is-invalid{% endif %}"
+          type="text"
+          name="username"
+          value="{{ form_data.username or '' }}"
+          placeholder="3–32 ตัว (a-z, 0-9, _)"
+          pattern="[A-Za-z0-9_]{3,32}"
+          minlength="3"
+          maxlength="32"
+          autocomplete="username"
+          autofocus
+          required
+        >
+      </div>
+      {% if errors.get('username') %}
+        <div class="ios-error"><i class="bi bi-exclamation-circle"></i> {{ errors.username }}</div>
       {% endif %}
-
-      <div class="ios-field">
-        <label class="ios-label" for="reg-username">ชื่อผู้ใช้</label>
-        <div class="ios-input-wrap">
-          <i class="bi bi-person ios-input-icon"></i>
-          <input
-            id="reg-username"
-            class="ios-input {% if errors.get('username') %}is-invalid{% endif %}"
-            type="text"
-            name="username"
-            value="{{ form_data.username or '' }}"
-            placeholder="เช่น sakura_99"
-            pattern="[A-Za-z0-9_]{3,32}"
-            minlength="3"
-            maxlength="32"
-            autocomplete="username"
-            autofocus
-            required
-          >
-        </div>
-        {% if errors.get('username') %}
-          <div class="ios-error"><i class="bi bi-exclamation-circle"></i> {{ errors.username }}</div>
-        {% else %}
-          <div class="ios-hint">3–32 ตัวอักษร ใช้ได้เฉพาะ a-z, A-Z, 0-9 และ _</div>
-        {% endif %}
-      </div>
-
-      <div class="ios-field">
-        <label class="ios-label" for="reg-email">อีเมล</label>
-        <div class="ios-input-wrap">
-          <i class="bi bi-envelope ios-input-icon"></i>
-          <input
-            id="reg-email"
-            class="ios-input {% if errors.get('email') %}is-invalid{% endif %}"
-            type="email"
-            name="email"
-            value="{{ form_data.email or '' }}"
-            placeholder="you@example.com"
-            maxlength="128"
-            autocomplete="email"
-            required
-          >
-        </div>
-        {% if errors.get('email') %}
-          <div class="ios-error"><i class="bi bi-exclamation-circle"></i> {{ errors.email }}</div>
-        {% endif %}
-      </div>
-
-      <div class="ios-field">
-        <label class="ios-label" for="reg-password">รหัสผ่าน</label>
-        <div class="ios-input-wrap">
-          <i class="bi bi-lock ios-input-icon"></i>
-          <input
-            id="reg-password"
-            class="ios-input {% if errors.get('password') %}is-invalid{% endif %}"
-            type="password"
-            name="password"
-            placeholder="อย่างน้อย 8 ตัวอักษร"
-            minlength="8"
-            autocomplete="new-password"
-            required
-          >
-          <button
-            type="button"
-            class="ios-toggle-pw"
-            aria-label="แสดงหรือซ่อนรหัสผ่าน"
-            onclick="togglePassword('reg-password', this)"
-          >
-            <i class="bi bi-eye"></i>
-          </button>
-        </div>
-        {% if errors.get('password') %}
-          <div class="ios-error"><i class="bi bi-exclamation-circle"></i> {{ errors.password }}</div>
-        {% else %}
-          <div class="ios-hint">ควรมีอย่างน้อย 8 ตัวอักษร ผสมตัวเลขหรือสัญลักษณ์</div>
-        {% endif %}
-      </div>
-
-      <div class="ios-field">
-        <label class="ios-label" for="reg-confirm">ยืนยันรหัสผ่าน</label>
-        <div class="ios-input-wrap">
-          <i class="bi bi-shield-check ios-input-icon"></i>
-          <input
-            id="reg-confirm"
-            class="ios-input {% if errors.get('confirm_password') %}is-invalid{% endif %}"
-            type="password"
-            name="confirm_password"
-            placeholder="กรอกรหัสผ่านอีกครั้ง"
-            minlength="8"
-            autocomplete="new-password"
-            required
-          >
-          <button
-            type="button"
-            class="ios-toggle-pw"
-            aria-label="แสดงหรือซ่อนรหัสผ่าน"
-            onclick="togglePassword('reg-confirm', this)"
-          >
-            <i class="bi bi-eye"></i>
-          </button>
-        </div>
-        {% if errors.get('confirm_password') %}
-          <div class="ios-error"><i class="bi bi-exclamation-circle"></i> {{ errors.confirm_password }}</div>
-        {% endif %}
-      </div>
-
-      <button type="submit" class="btn btn-pink w-100 ios-submit d-flex align-items-center justify-content-center gap-2">
-        <i class="bi bi-person-check-fill"></i>
-        <span>สมัครสมาชิก</span>
-      </button>
-    </form>
-
-    <div class="auth-divider"></div>
-
-    <div class="auth-switch">
-      มีบัญชีอยู่แล้ว?
-      <a href="{{ url_for('auth.login', next=next_url or None) }}">เข้าสู่ระบบ</a>
     </div>
+
+    <div class="ios-field">
+      <label class="ios-label" for="reg-email">อีเมล</label>
+      <div class="ios-input-wrap">
+        <i class="bi bi-envelope ios-input-icon"></i>
+        <input
+          id="reg-email"
+          class="ios-input {% if errors.get('email') %}is-invalid{% endif %}"
+          type="email"
+          name="email"
+          value="{{ form_data.email or '' }}"
+          placeholder="you@example.com"
+          maxlength="128"
+          autocomplete="email"
+          required
+        >
+      </div>
+      {% if errors.get('email') %}
+        <div class="ios-error"><i class="bi bi-exclamation-circle"></i> {{ errors.email }}</div>
+      {% endif %}
+    </div>
+
+    <div class="ios-field">
+      <label class="ios-label" for="reg-password">รหัสผ่าน</label>
+      <div class="ios-input-wrap">
+        <i class="bi bi-lock ios-input-icon"></i>
+        <input
+          id="reg-password"
+          class="ios-input {% if errors.get('password') %}is-invalid{% endif %}"
+          type="password"
+          name="password"
+          placeholder="อย่างน้อย 8 ตัวอักษร"
+          minlength="8"
+          autocomplete="new-password"
+          required
+        >
+        <button
+          type="button"
+          class="ios-toggle-pw"
+          aria-label="แสดงหรือซ่อนรหัสผ่าน"
+          onclick="togglePassword('reg-password', this)"
+        >
+          <i class="bi bi-eye"></i>
+        </button>
+      </div>
+      {% if errors.get('password') %}
+        <div class="ios-error"><i class="bi bi-exclamation-circle"></i> {{ errors.password }}</div>
+      {% endif %}
+    </div>
+
+    <div class="ios-field">
+      <label class="ios-label" for="reg-confirm">ยืนยันรหัสผ่าน</label>
+      <div class="ios-input-wrap">
+        <i class="bi bi-shield-check ios-input-icon"></i>
+        <input
+          id="reg-confirm"
+          class="ios-input {% if errors.get('confirm_password') %}is-invalid{% endif %}"
+          type="password"
+          name="confirm_password"
+          placeholder="กรอกรหัสผ่านอีกครั้ง"
+          minlength="8"
+          autocomplete="new-password"
+          required
+        >
+        <button
+          type="button"
+          class="ios-toggle-pw"
+          aria-label="แสดงหรือซ่อนรหัสผ่าน"
+          onclick="togglePassword('reg-confirm', this)"
+        >
+          <i class="bi bi-eye"></i>
+        </button>
+      </div>
+      {% if errors.get('confirm_password') %}
+        <div class="ios-error"><i class="bi bi-exclamation-circle"></i> {{ errors.confirm_password }}</div>
+      {% endif %}
+    </div>
+
+    <button type="submit" class="btn btn-pink w-100 ios-submit d-flex align-items-center justify-content-center gap-2">
+      <i class="bi bi-person-check-fill"></i>
+      <span>สมัครสมาชิก</span>
+    </button>
+  </form>
+
+  <div class="auth-divider"></div>
+
+  <div class="auth-switch">
+    มีบัญชีอยู่แล้ว?
+    <a href="{{ url_for('auth.login', next=next_url or None) }}">เข้าสู่ระบบ</a>
   </div>
 </div>
 {% endblock %}

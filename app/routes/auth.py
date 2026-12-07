@@ -209,4 +209,4 @@ def register():
 def logout():
     logout_user()
     flash("ออกจากระบบแล้ว", "info")
-    return redirect(url_for("main.index"))
+    return redirect(url_for("auth.login"))

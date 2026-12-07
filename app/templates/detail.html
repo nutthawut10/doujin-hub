@@ -1,30 +1,94 @@
 {% extends "base.html" %}
 {% from "_macros.html" import manga_card with context %}
-{% block title %}{{ manga.title }} — DoujinHub{% endblock %}
+{% set _genres = manga.tags|selectattr('type','equalto','genre')|list %}
+{% set _base = (site_url|default('https://anime.nutthawut.dev')).rstrip('/') %}
+{% block title %}อ่านโดจิน {{ manga.title }} แปลไทย ({{ manga.page_count or 0 }} หน้า) — DoujinHub{% endblock %}
+{% block meta_description %}อ่านโดจิน {{ manga.title }} แปลไทย ครบ {{ manga.page_count or 0 }} หน้า{% if manga.artist %} โดย {{ manga.artist }}{% endif %}{% if manga.parody %} ซีรีส์ {{ manga.parody }}{% endif %}{% if _genres %} หมวดหมู่ {{ _genres[:5]|map(attribute='name')|join(', ') }}{% endif %} อ่านออนไลน์ฟรีที่ DoujinHub{% endblock %}
+{% block meta_keywords %}อ่านโดจิน, {{ manga.title }}, โดจินแปลไทย{% if manga.artist %}, {{ manga.artist }}{% endif %}{% if manga.parody %}, {{ manga.parody }}{% endif %}{% if _genres %}, {{ _genres[:6]|map(attribute='name')|join(', ') }}{% endif %}, DoujinHub{% endblock %}
+{% block og_type %}book{% endblock %}
+{% block og_image %}{{ manga.cover_url or (_base ~ url_for('static', filename='img/placeholder.svg')) }}{% endblock %}
+{% block json_ld %}
+{% set _detail_url = _base ~ url_for('main.detail', slug=manga.slug) %}
+{% set _pub_date = manga.posted_at.strftime('%Y-%m-%d') if manga.posted_at else (manga.created_at.strftime('%Y-%m-%d') if manga.created_at else none) %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": ["Book", "ComicStory"],
+  "name": {{ manga.title|tojson }},
+  "url": {{ _detail_url|tojson }},
+  {% if manga.cover_url %}"image": {{ manga.cover_url|tojson }},{% endif %}
+  "inLanguage": "th",
+  "numberOfPages": {{ manga.page_count or 0 }},
+  {% if manga.artist %}"author": {"@type": "Person", "name": {{ manga.artist|tojson }}},{% endif %}
+  {% if _genres %}"genre": {{ _genres|map(attribute='name')|list|tojson }},{% endif %}
+  {% if _pub_date %}"datePublished": {{ _pub_date|tojson }},{% endif %}
+  "publisher": {
+    "@type": "Organization",
+    "name": "DoujinHub",
+    "url": {{ (_base ~ '/')|tojson }}
+  }
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "หน้าหลัก",
+      "item": {{ (_base ~ '/')|tojson }}
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "หมวดหมู่",
+      "item": {{ (_base ~ url_for('main.all_genres'))|tojson }}
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": {{ manga.title|tojson }},
+      "item": {{ _detail_url|tojson }}
+    }
+  ]
+}
+</script>
+{% endblock %}
 {% block content %}
+
+<nav class="seo-breadcrumb" aria-label="เส้นทางหน้า">
+  <a href="{{ url_for('main.index') }}">หน้าหลัก</a>
+  <span aria-hidden="true">/</span>
+  <a href="{{ url_for('main.all_genres') }}">หมวดหมู่</a>
+  <span aria-hidden="true">/</span>
+  <span class="text-truncate" aria-current="page">{{ manga.title }}</span>
+</nav>
 
 <div class="detail-layout">
   <div class="detail-cover-col">
     <div class="detail-cover-frame">
       <img loading="eager" decoding="async" referrerpolicy="no-referrer"
+           class="{% if not current_user.is_authenticated %}cover-locked{% endif %}"
            src="{{ manga.cover_url or url_for('static', filename='img/placeholder.svg') }}"
            alt="{{ manga.title }}">
     </div>
 
-    <div class="d-flex gap-2 mt-3">
-      {% if last_page and last_page > 1 %}
-        <a class="btn-accent flex-grow-1"
-           href="{{ url_for('reader.read', slug=manga.slug, page_num=last_page) }}">
-          <i class="bi bi-play-fill"></i> อ่านต่อหน้า {{ last_page }}
-        </a>
-      {% else %}
-        <a class="btn-accent flex-grow-1"
-           href="{{ url_for('reader.read', slug=manga.slug) }}">
-          <i class="bi bi-book"></i> เริ่มอ่าน
-        </a>
-      {% endif %}
+    {% if current_user.is_authenticated %}
+      <div class="d-flex gap-2 mt-3">
+        {% if last_page and last_page > 1 %}
+          <a class="btn-accent flex-grow-1"
+             href="{{ url_for('reader.read', slug=manga.slug, page_num=last_page) }}">
+            <i class="bi bi-play-fill"></i> อ่านต่อหน้า {{ last_page }}
+          </a>
+        {% else %}
+          <a class="btn-accent flex-grow-1"
+             href="{{ url_for('reader.read', slug=manga.slug) }}">
+            <i class="bi bi-book"></i> เริ่มอ่าน
+          </a>
+        {% endif %}
 
-      {% if current_user.is_authenticated %}
         <button type="button"
                 class="btn-subtle detail-fav-btn{% if is_favorited %} is-favorited{% endif %}"
                 style="width:40px;padding:0"
@@ -34,14 +98,25 @@
                 title="{{ 'นำออกจากรายการโปรด' if is_favorited else 'เพิ่มในรายการโปรด' }}">
           <i class="bi bi-heart{% if is_favorited %}-fill{% endif %}"></i>
         </button>
-      {% endif %}
-    </div>
+      </div>
 
-    {% if last_page and last_page > 1 %}
-      <a class="btn-subtle btn-sm w-100 mt-2"
-         href="{{ url_for('reader.read', slug=manga.slug, page_num=1) }}">
-        <i class="bi bi-arrow-counterclockwise"></i> เริ่มอ่านตั้งแต่หน้า 1
-      </a>
+      {% if last_page and last_page > 1 %}
+        <a class="btn-subtle btn-sm w-100 mt-2"
+           href="{{ url_for('reader.read', slug=manga.slug, page_num=1) }}">
+          <i class="bi bi-arrow-counterclockwise"></i> เริ่มอ่านตั้งแต่หน้า 1
+        </a>
+      {% endif %}
+    {% else %}
+      <div class="mt-3 d-grid gap-2">
+        <a class="btn-accent w-100"
+           href="{{ url_for('auth.login', next=url_for('reader.read', slug=manga.slug)) }}">
+          <i class="bi bi-lock"></i>
+          <span>เข้าสู่ระบบเพื่ออ่านเต็มเรื่อง ({{ manga.page_count or 0 }} หน้า)</span>
+        </a>
+        <a class="btn-subtle btn-sm w-100" href="{{ url_for('auth.register') }}">
+          สมัครสมาชิกฟรี
+        </a>
+      </div>
     {% endif %}
   </div>
 
@@ -60,7 +135,7 @@
           <i class="bi bi-calendar3"></i> {{ manga.posted_at.strftime('%d %b %Y') }}
         </span>
       {% endif %}
-      {% if last_page %}
+      {% if current_user.is_authenticated and last_page %}
         <span class="badge-soft tabular-nums">
           <i class="bi bi-bookmark-check"></i> อ่านถึงหน้า {{ last_page }}
         </span>
@@ -89,12 +164,11 @@
           </span>
         </div>
       {% endif %}
-      {% set genres = manga.tags|selectattr('type','equalto','genre')|list %}
-      {% if genres %}
+      {% if _genres %}
         <div class="meta-row">
           <span class="meta-label">หมวดหมู่</span>
           <span class="meta-value d-flex flex-wrap gap-1">
-            {% for t in genres %}
+            {% for t in _genres %}
               <a class="tag-chip" href="{{ url_for('main.genre', slug=t.slug) }}">{{ t.name }}</a>
             {% endfor %}
           </span>
@@ -117,20 +191,45 @@
       </div>
     {% endif %}
 
-    {% set pages_list = manga.pages.limit(16).all() %}
-    {% if pages_list %}
-    <div class="mb-4">
-      <h2 class="section-heading mb-2">ตัวอย่างหน้า</h2>
-      <div class="preview-grid">
-        {% for p in pages_list %}
-        <a href="{{ url_for('reader.read', slug=manga.slug, page_num=p.page_number) }}"
-           class="preview-thumb" title="หน้า {{ p.page_number }}">
-          <img loading="lazy" decoding="async" referrerpolicy="no-referrer"
-               src="{{ p.image_url }}" alt="ตัวอย่างหน้า {{ p.page_number }}">
-        </a>
-        {% endfor %}
+    {% if current_user.is_authenticated %}
+      {% set pages_list = preview_pages if preview_pages is defined else manga.pages.limit(16).all() %}
+      {% if pages_list %}
+      <div class="mb-4">
+        <h2 class="section-heading mb-2">ตัวอย่างหน้า</h2>
+        <div class="preview-grid">
+          {% for p in pages_list %}
+          <a href="{{ url_for('reader.read', slug=manga.slug, page_num=p.page_number) }}"
+             class="preview-thumb" title="หน้า {{ p.page_number }}">
+            <img loading="lazy" decoding="async" referrerpolicy="no-referrer"
+                 src="{{ p.image_url }}" alt="ตัวอย่างหน้า {{ p.page_number }}">
+          </a>
+          {% endfor %}
+        </div>
       </div>
-    </div>
+      {% endif %}
+    {% else %}
+      <div class="surface-card login-gate-notice mb-4">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+          <div class="d-flex align-items-start gap-2">
+            <i class="bi bi-lock text-muted mt-1" aria-hidden="true"></i>
+            <div>
+              <h2 class="section-heading mb-1">เข้าสู่ระบบเพื่อดูตัวอย่างหน้าทั้งหมด</h2>
+              <p class="mb-0 small text-muted">
+                สมาชิกสามารถดูตัวอย่างหน้าและเปิดอ่านเรื่องนี้ได้ครบทั้ง {{ manga.page_count or 0 }} หน้า
+              </p>
+            </div>
+          </div>
+          <div class="d-flex align-items-center gap-2">
+            <a class="btn-accent btn-sm"
+               href="{{ url_for('auth.login', next=url_for('reader.read', slug=manga.slug)) }}">
+              เข้าสู่ระบบ
+            </a>
+            <a class="btn-subtle btn-sm" href="{{ url_for('auth.register') }}">
+              สมัครสมาชิก
+            </a>
+          </div>
+        </div>
+      </div>
     {% endif %}
   </div>
 </div>

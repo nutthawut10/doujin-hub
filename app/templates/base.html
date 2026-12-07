@@ -5,7 +5,59 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="csrf-token" content="{{ csrf_token() }}">
 <meta name="theme-color" content="#0b0c0e">
-<title>{% block title %}DoujinHub{% endblock %}</title>
+{% set _site_url = (site_url|default('https://anime.nutthawut.dev')).rstrip('/') %}
+{% set _page_title %}{% block title %}DoujinHub{% endblock %}{% endset %}
+{% set _meta_desc %}{% block meta_description %}DoujinHub เว็บอ่านโดจินแปลไทย อ่านมังงะโดจินออนไลน์ ครบทุกหมวดหมู่ อัปเดตเรื่องใหม่ทุกวัน{% endblock %}{% endset %}
+{% set _meta_keywords %}{% block meta_keywords %}อ่านโดจิน, โดจิน, โดจินแปลไทย, อ่านโดจินออนไลน์, มังงะแปลไทย, DoujinHub{% endblock %}{% endset %}
+{% set _meta_robots %}{% block meta_robots %}index, follow, max-image-preview:large, max-snippet:-1{% endblock %}{% endset %}
+{% set _canonical %}{% block canonical %}{{ _site_url }}{{ request.path }}{% endblock %}{% endset %}
+{% set _og_type %}{% block og_type %}website{% endblock %}{% endset %}
+{% set _og_image %}{% block og_image %}{{ _site_url }}{{ url_for('static', filename='img/placeholder.svg') }}{% endblock %}{% endset %}
+<title>{{ _page_title|trim }}</title>
+<meta name="description" content="{{ _meta_desc|trim }}">
+<meta name="keywords" content="{{ _meta_keywords|trim }}">
+<meta name="robots" content="{{ _meta_robots|trim }}">
+<link rel="canonical" href="{{ _canonical|trim }}">
+<link rel="alternate" hreflang="th" href="{{ _canonical|trim }}">
+<link rel="alternate" hreflang="x-default" href="{{ _canonical|trim }}">
+<link rel="alternate" type="application/rss+xml" title="DoujinHub RSS" href="{{ _site_url }}/feed.xml">
+<link rel="alternate" type="text/plain" title="LLMs.txt" href="{{ _site_url }}/llms.txt">
+{% if google_site_verification|default('') %}
+<meta name="google-site-verification" content="{{ google_site_verification }}">
+{% endif %}
+{% if bing_site_verification|default('') %}
+<meta name="msvalidate.01" content="{{ bing_site_verification }}">
+{% endif %}
+<meta property="og:site_name" content="DoujinHub">
+<meta property="og:locale" content="th_TH">
+<meta property="og:type" content="{{ _og_type|trim }}">
+<meta property="og:title" content="{{ _page_title|trim }}">
+<meta property="og:description" content="{{ _meta_desc|trim }}">
+<meta property="og:url" content="{{ _canonical|trim }}">
+<meta property="og:image" content="{{ _og_image|trim }}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{ _page_title|trim }}">
+<meta name="twitter:description" content="{{ _meta_desc|trim }}">
+<meta name="twitter:image" content="{{ _og_image|trim }}">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  "name": "DoujinHub",
+  "alternateName": ["โดจินฮับ", "DoujinHub อ่านโดจินแปลไทย"],
+  "url": {{ (_site_url ~ '/')|tojson }},
+  "inLanguage": "th",
+  "potentialAction": {
+    "@type": "SearchAction",
+    "target": {
+      "@type": "EntryPoint",
+      "urlTemplate": {{ (_site_url ~ '/search?q={search_term_string}')|tojson }}
+    },
+    "query-input": "required name=search_term_string"
+  }
+}
+</script>
+{% block json_ld %}{% endblock %}
 <script>
 (function(){
   try {
@@ -45,24 +97,24 @@
         <span>DoujinHub</span>
       </a>
 
-      {% if current_user.is_authenticated %}
       <nav aria-label="เมนูหลัก" class="d-none d-md-flex">
         <ul class="site-nav-links">
           <li>
             <a class="site-nav-link {% if ep == 'main.index' %}active{% endif %}" href="{{ url_for('main.index') }}">หน้าหลัก</a>
           </li>
+          {% if current_user.is_authenticated %}
           <li>
             <a class="site-nav-link {% if ep == 'main.favorites' %}active{% endif %}" href="{{ url_for('main.favorites') }}">รายการโปรด</a>
           </li>
           <li>
             <a class="site-nav-link {% if ep == 'main.history' %}active{% endif %}" href="{{ url_for('main.history') }}">ประวัติ</a>
           </li>
+          {% endif %}
           <li>
             <a class="site-nav-link {% if ep in ('main.all_genres', 'main.genre') %}active{% endif %}" href="{{ url_for('main.all_genres') }}">หมวดหมู่</a>
           </li>
         </ul>
       </nav>
-      {% endif %}
     </div>
 
     <div class="site-nav-right">
@@ -122,6 +174,7 @@
         <button id="themeToggle" type="button" data-theme-toggle class="nav-icon-btn" title="สลับโหมดสี" aria-label="สลับโหมดสี">
           <i class="bi bi-moon"></i>
         </button>
+        <a class="btn-subtle btn-sm d-none d-sm-inline-flex" href="{{ url_for('auth.register') }}">สมัครสมาชิก</a>
         <a class="btn-accent btn-sm" href="{{ url_for('auth.login') }}">เข้าสู่ระบบ</a>
       {% endif %}
     </div>

@@ -15,11 +15,12 @@ def _escape_like(term: str) -> str:
     return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
-def _public_cached_response(html: str, max_age: int = 60):
+def _public_cached_response(html: str, max_age: int = 300):
     """Attach safe Cache-Control headers."""
     resp = make_response(html)
     if not current_user.is_authenticated:
         resp.headers["Cache-Control"] = f"public, max-age={max_age}"
+        resp.vary.add("Cookie")
     else:
         resp.headers["Cache-Control"] = "private, no-store"
     return resp
@@ -78,7 +79,7 @@ def index():
             continue_reading=continue_reading,
             favorite_ids=favorite_ids,
         ),
-        max_age=60,
+        max_age=300,
     )
 
 
@@ -121,6 +122,7 @@ def detail(slug):
         related.extend(more)
     is_favorited = False
     last_page = None
+    preview_pages = []
     if current_user.is_authenticated:
         is_favorited = manga.id in _get_favorite_ids()
         hist = ReadingHistory.query.filter_by(
@@ -128,6 +130,7 @@ def detail(slug):
         ).first()
         if hist and hist.page_number:
             last_page = hist.page_number
+        preview_pages = manga.pages.limit(16).all()
 
     return _public_cached_response(
         render_template(
@@ -136,8 +139,9 @@ def detail(slug):
             related=related,
             is_favorited=is_favorited,
             last_page=last_page,
+            preview_pages=preview_pages,
         ),
-        max_age=60,
+        max_age=300,
     )
 
 
@@ -159,7 +163,10 @@ def search():
     pagination = query.order_by(desc(Manga.created_at), desc(Manga.id)).paginate(
         page=page, per_page=per_page, error_out=False
     )
-    return render_template("search.html", q=q, pagination=pagination)
+    return _public_cached_response(
+        render_template("search.html", q=q, pagination=pagination),
+        max_age=300,
+    )
 
 
 @bp.route("/genre/<slug>")
@@ -175,7 +182,7 @@ def genre(slug):
     )
     return _public_cached_response(
         render_template("tag.html", tag=tag, pagination=pagination, kind="genre"),
-        max_age=60,
+        max_age=300,
     )
 
 
@@ -192,7 +199,7 @@ def artist(slug):
     )
     return _public_cached_response(
         render_template("tag.html", tag=tag, pagination=pagination, kind="artist"),
-        max_age=60,
+        max_age=300,
     )
 
 
@@ -208,7 +215,7 @@ def series(slug):
     )
     return _public_cached_response(
         render_template("series.html", series=s, pagination=pagination),
-        max_age=60,
+        max_age=300,
     )
 
 
@@ -254,6 +261,7 @@ def history():
 
 
 @bp.route("/random")
+@login_required
 def random_manga():
     total = (
         db.session.query(func.count(Manga.id))

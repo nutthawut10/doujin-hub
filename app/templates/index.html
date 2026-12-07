@@ -1,6 +1,58 @@
 {% extends "base.html" %}
 {% from "_macros.html" import manga_card, pager with context %}
-{% block title %}DoujinHub — อ่านโดจินออนไลน์{% endblock %}
+{% block title %}อ่านโดจิน แปลไทย ออนไลน์ฟรี อัปเดตใหม่ทุกวัน — DoujinHub{% endblock %}
+{% block meta_description %}DoujinHub เว็บอ่านโดจินแปลไทย อ่านมังงะโดจินออนไลน์ ครบทุกหมวดหมู่ อัปเดตเรื่องใหม่ทุกวัน รองรับมือถือและแท็บเล็ต โหลดไว ไม่มีโฆษณา{% endblock %}
+{% block meta_keywords %}อ่านโดจิน, โดจิน, โดจินแปลไทย, อ่านโดจินออนไลน์, โดจินไทย, มังงะแปลไทย, อ่านการ์ตูนโดจิน, doujin thai, doujin online, DoujinHub{% endblock %}
+{% block json_ld %}
+{% set _base = (site_url|default('https://anime.nutthawut.dev')).rstrip('/') %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "CollectionPage",
+  "name": "อ่านโดจิน แปลไทย ออนไลน์ฟรี อัปเดตใหม่ทุกวัน — DoujinHub",
+  "description": "DoujinHub เว็บอ่านโดจินแปลไทย อ่านมังงะโดจินออนไลน์ ครบทุกหมวดหมู่ อัปเดตเรื่องใหม่ทุกวัน รองรับมือถือและแท็บเล็ต โหลดไว ไม่มีโฆษณา",
+  "url": {{ (_base ~ '/')|tojson }},
+  "inLanguage": "th",
+  "isPartOf": {
+    "@type": "WebSite",
+    "name": "DoujinHub",
+    "url": {{ (_base ~ '/')|tojson }}
+  }
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "DoujinHub คืออะไร และอ่านโดจินแปลไทยออนไลน์ได้อย่างไร?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "DoujinHub คือคลังอ่านโดจินและมังงะแปลไทยออนไลน์ที่จัดหมวดหมู่อย่างเป็นระเบียบ รองรับการอ่านทั้งบนมือถือ แท็บเล็ต และคอมพิวเตอร์ เพียงสมัครสมาชิกและเข้าสู่ระบบก็สามารถเปิดอ่านเต็มเรื่องพร้อมบันทึกรายการโปรดและประวัติการอ่านได้ทันที"
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "สามารถค้นหาโดจินตามหมวดหมู่ ศิลปิน หรือซีรีส์ได้หรือไม่?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "ได้ คุณสามารถเลือกดูตามหมวดหมู่ทั้งหมด ค้นหาจากชื่อเรื่อง ชื่อศิลปิน หรือชื่อซีรีส์ รวมถึงสลับการเรียงลำดับระหว่างเรื่องใหม่ล่าสุดและเรื่องยอดนิยมได้ทันที"
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "คลังโดจินแปลไทยบน DoujinHub อัปเดตบ่อยแค่ไหน?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "ระบบซิงก์คลังอัตโนมัติของ DoujinHub อัปเดตโดจินแปลไทยเรื่องใหม่เข้ามาในคลังทุกวัน พร้อมฟีด RSS สำหรับติดตามเรื่องล่าสุดอย่างต่อเนื่อง"
+      }
+    }
+  ]
+}
+</script>
+{% endblock %}
 {% block content %}
 
 <header class="page-head">
@@ -19,12 +71,14 @@
         ยอดนิยม
       </a>
     </div>
+    {% if current_user.is_authenticated %}
     <a class="btn-subtle btn-sm"
        href="{{ url_for('main.random_manga') }}"
        title="สุ่มเรื่องให้อ่านทันที">
       <i class="bi bi-shuffle"></i>
       <span>สุ่มเรื่อง</span>
     </a>
+    {% endif %}
   </div>
 </header>
 
@@ -73,4 +127,32 @@
   <p class="mb-0 text-muted small">ยังไม่มีข้อมูลในคลัง โปรดให้ผู้ดูแลระบบซิงก์ข้อมูลก่อน</p>
 </div>
 {% endif %}
+
+<section class="seo-footer-card mt-5" aria-label="เกี่ยวกับ DoujinHub">
+  <div class="seo-footer-head">
+    <h2 class="seo-footer-title">DoujinHub — คลังอ่านโดจินแปลไทยออนไลน์</h2>
+    <div class="seo-footer-links">
+      <a href="{{ url_for('main.index', sort='new') }}">อัปเดตล่าสุด</a>
+      <a href="{{ url_for('main.index', sort='popular') }}">ยอดนิยม</a>
+      <a href="{{ url_for('main.all_genres') }}">หมวดหมู่ทั้งหมด</a>
+      <a href="{{ url_for('main.search') }}">ค้นหาเรื่อง</a>
+    </div>
+  </div>
+  <p class="seo-footer-copy mb-2">
+    DoujinHub รวบรวมโดจินแปลไทยและมังงะโดจินออนไลน์ครบทุกหมวดหมู่ อัปเดตเรื่องใหม่ทุกวัน
+    จัดหมวดหมู่ตามแนวเรื่อง ศิลปิน และซีรีส์อย่างเป็นระบบ ออกแบบให้อ่านสบายตา โหลดไว
+    ไม่มีโฆษณารบกวน รองรับทั้งมือถือ แท็บเล็ต และเดสก์ท็อป
+  </p>
+  <details class="seo-faq-details">
+    <summary>คำถามที่พบบ่อยเกี่ยวกับการอ่านโดจินบน DoujinHub</summary>
+    <dl class="seo-faq-list mb-0 mt-2">
+      <dt>DoujinHub คืออะไร และอ่านโดจินแปลไทยออนไลน์ได้อย่างไร?</dt>
+      <dd>DoujinHub คือคลังอ่านโดจินและมังงะแปลไทยออนไลน์ที่จัดหมวดหมู่อย่างเป็นระเบียบ รองรับการอ่านทั้งบนมือถือ แท็บเล็ต และคอมพิวเตอร์ เพียงสมัครสมาชิกและเข้าสู่ระบบก็สามารถเปิดอ่านเต็มเรื่องพร้อมบันทึกรายการโปรดและประวัติการอ่านได้ทันที</dd>
+      <dt>สามารถค้นหาโดจินตามหมวดหมู่ ศิลปิน หรือซีรีส์ได้หรือไม่?</dt>
+      <dd>ได้ คุณสามารถเลือกดูตามหมวดหมู่ทั้งหมด ค้นหาจากชื่อเรื่อง ชื่อศิลปิน หรือชื่อซีรีส์ รวมถึงสลับการเรียงลำดับระหว่างเรื่องใหม่ล่าสุดและเรื่องยอดนิยมได้ทันที</dd>
+      <dt>คลังโดจินแปลไทยบน DoujinHub อัปเดตบ่อยแค่ไหน?</dt>
+      <dd>ระบบซิงก์คลังอัตโนมัติของ DoujinHub อัปเดตโดจินแปลไทยเรื่องใหม่เข้ามาในคลังทุกวัน พร้อมฟีด RSS สำหรับติดตามเรื่องล่าสุดอย่างต่อเนื่อง</dd>
+    </dl>
+  </details>
+</section>
 {% endblock %}

@@ -1,6 +1,42 @@
 {% extends "base.html" %}
 {% from "_macros.html" import manga_card, pager with context %}
-{% block title %}ค้นหา{% if q %}: {{ q }}{% endif %} — DoujinHub{% endblock %}
+{% set _base = (site_url|default('https://anime.nutthawut.dev')).rstrip('/') %}
+{% set _search_url = _base ~ url_for('main.search') %}
+{% block title %}ค้นหาโดจิน{% if q %}: {{ q }}{% endif %} — DoujinHub{% endblock %}
+{% block meta_description %}{% if q %}ผลการค้นหาโดจินแปลไทยสำหรับ "{{ q }}" จำนวน {{ pagination.total }} เรื่อง ที่ DoujinHub{% else %}ค้นหาโดจินแปลไทยตามชื่อเรื่อง ศิลปิน หรือซีรีส์ที่ DoujinHub{% endif %}{% endblock %}
+{% block meta_keywords %}ค้นหาโดจิน, อ่านโดจิน, โดจินแปลไทย{% if q %}, {{ q }}{% endif %}, DoujinHub{% endblock %}
+{% block meta_robots %}noindex, follow{% endblock %}
+{% block json_ld %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "CollectionPage",
+  "name": {{ (('ค้นหาโดจิน: ' ~ q) if q else 'ค้นหาโดจิน — DoujinHub')|tojson }},
+  "url": {{ _search_url|tojson }},
+  "inLanguage": "th"
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "หน้าหลัก",
+      "item": {{ (_base ~ '/')|tojson }}
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "ค้นหา",
+      "item": {{ _search_url|tojson }}
+    }
+  ]
+}
+</script>
+{% endblock %}
 {% block content %}
 <header class="page-head">
   <div class="w-100">

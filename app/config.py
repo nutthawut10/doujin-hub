@@ -66,5 +66,11 @@ class Config:
     ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
     ADMIN_EMAIL = os.getenv("ADMIN_EMAIL", "nutthawut10@nutthawut.dev")
 
+    # SEO & Discovery
+    SITE_URL = os.getenv("SITE_URL", "https://anime.nutthawut.dev").rstrip("/")
+    GOOGLE_SITE_VERIFICATION = os.getenv("GOOGLE_SITE_VERIFICATION", "").strip()
+    BING_SITE_VERIFICATION = os.getenv("BING_SITE_VERIFICATION", "").strip()
+    INDEXNOW_KEY = os.getenv("INDEXNOW_KEY", "").strip()
+
     UPLOAD_FOLDER = os.path.join(os.path.dirname(os.path.dirname(__file__)), "app", "static", "uploads")
     PER_PAGE = 24

@@ -14,7 +14,9 @@
   {% endif %}
   <a class="manga-card-link" href="{{ url_for('main.detail', slug=m.slug) }}">
     <div class="cover-wrap">
+      {% set _is_authed = current_user is defined and current_user.is_authenticated %}
       <img loading="lazy" decoding="async"
+           class="{% if not _is_authed %}cover-locked{% endif %}"
            src="{{ m.cover_url or url_for('static', filename='img/placeholder.svg') }}"
            alt="{{ m.title }}" referrerpolicy="no-referrer">
       <div class="cover-meta">

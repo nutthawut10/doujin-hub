@@ -1,5 +1,41 @@
 {% extends "base.html" %}
-{% block title %}หมวดหมู่ทั้งหมด — DoujinHub{% endblock %}
+{% set _base = (site_url|default('https://anime.nutthawut.dev')).rstrip('/') %}
+{% block title %}หมวดหมู่โดจินทั้งหมด — อ่านโดจินแปลไทยตามแนวเรื่อง — DoujinHub{% endblock %}
+{% block meta_description %}รวมหมวดหมู่โดจินแปลไทยทั้งหมด {{ tags|length }} หมวดหมู่ เลือกอ่านโดจินออนไลน์ตามแนวเรื่องที่ชอบที่ DoujinHub{% endblock %}
+{% block meta_keywords %}หมวดหมู่โดจิน, แนวโดจิน, อ่านโดจิน, โดจินแปลไทย, อ่านโดจินออนไลน์, DoujinHub{% endblock %}
+{% block json_ld %}
+{% set _page_url = _base ~ url_for('main.all_genres') %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "CollectionPage",
+  "name": "หมวดหมู่โดจินทั้งหมด — DoujinHub",
+  "description": {{ ('รวมหมวดหมู่โดจินแปลไทยทั้งหมด ' ~ (tags|length) ~ ' หมวดหมู่ เลือกอ่านโดจินออนไลน์ตามแนวเรื่องที่ชอบที่ DoujinHub')|tojson }},
+  "url": {{ _page_url|tojson }},
+  "inLanguage": "th"
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "หน้าหลัก",
+      "item": {{ (_base ~ '/')|tojson }}
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "หมวดหมู่ทั้งหมด",
+      "item": {{ _page_url|tojson }}
+    }
+  ]
+}
+</script>
+{% endblock %}
 {% block content %}
 <header class="page-head">
   <div>

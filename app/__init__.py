@@ -115,8 +115,10 @@ def create_app(config_class=Config):
     from .routes.reader import bp as reader_bp
     from .routes.admin import bp as admin_bp
     from .routes.api import bp as api_bp
+    from .routes.seo import bp as seo_bp
 
     app.register_blueprint(main_bp)
+    app.register_blueprint(seo_bp)
     app.register_blueprint(auth_bp, url_prefix="/auth")
     app.register_blueprint(reader_bp, url_prefix="/read")
     app.register_blueprint(admin_bp, url_prefix="/admin")
@@ -130,8 +132,17 @@ def create_app(config_class=Config):
         resp.headers["Cache-Control"] = "no-store"
         return resp, status_code
 
-    # Enforce global authentication on all routes except auth, static, and health checks
-    _public_endpoints = frozenset({
+    # Public indexable catalog & SEO endpoints vs strict login-to-read gate
+    _public_catalog_endpoints = frozenset({
+        "main.index",
+        "main.detail",
+        "main.all_genres",
+        "main.genre",
+        "main.artist",
+        "main.series",
+        "main.search",
+    })
+    _public_endpoints = _public_catalog_endpoints | frozenset({
         "auth.login",
         "auth.register",
         "auth.logout",
@@ -144,7 +155,8 @@ def create_app(config_class=Config):
     def require_login_everywhere():
         if request.path in ("/health", "/api/health"):
             return None
-        if request.endpoint in _public_endpoints:
+        endpoint = request.endpoint or ""
+        if endpoint in _public_endpoints or endpoint.startswith("seo.") or endpoint.startswith("auth."):
             return None
         if current_user.is_authenticated:
             return None
@@ -179,11 +191,21 @@ def create_app(config_class=Config):
                 "Strict-Transport-Security",
                 "max-age=31536000; includeSubDomains",
             )
+        endpoint = request.endpoint or ""
         if request.path.startswith("/static/"):
             if "Cache-Control" not in response.headers:
                 response.headers["Cache-Control"] = "public, max-age=604800"
         elif request.path in ("/health", "/api/health"):
             response.headers["Cache-Control"] = "no-store"
+        elif current_user.is_authenticated:
+            response.headers["Cache-Control"] = "private, no-store"
+        elif (
+            response.status_code == 200
+            and (endpoint.startswith("seo.") or endpoint in _public_catalog_endpoints)
+        ):
+            response.headers["Cache-Control"] = "public, max-age=300"
+            if endpoint in _public_catalog_endpoints:
+                response.vary.add("Cookie")
         else:
             content_type = (response.headers.get("Content-Type") or "").lower()
             if "text/html" in content_type or "application/json" in content_type:
@@ -226,7 +248,13 @@ def create_app(config_class=Config):
                     fav_ids = set()
             g._favorite_ids = fav_ids
 
-        return {"top_tags": _TOP_TAGS_CACHE["data"], "favorite_ids": fav_ids}
+        return {
+            "top_tags": _TOP_TAGS_CACHE["data"],
+            "favorite_ids": fav_ids,
+            "site_url": (app.config.get("SITE_URL") or "https://anime.nutthawut.dev").rstrip("/"),
+            "google_site_verification": app.config.get("GOOGLE_SITE_VERIFICATION") or "",
+            "bing_site_verification": app.config.get("BING_SITE_VERIFICATION") or "",
+        }
 
     # Custom error handlers
     @app.errorhandler(400)

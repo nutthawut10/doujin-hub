@@ -1,20 +1,19 @@
 {% extends "base.html" %}
 {% block title %}404 ไม่พบหน้าที่ต้องการ — DoujinHub{% endblock %}
 {% block content %}
-<div class="error-page-wrap">
-  <div class="error-glass-card">
-    <div class="error-icon-badge"><i class="bi bi-compass"></i></div>
+<div class="error-wrap">
+  <div class="error-card">
     <div class="error-code">404</div>
-    <h1 class="h4 fw-bold mb-2">ไม่พบหน้าที่คุณต้องการ</h1>
+    <h1 class="h5 mb-2">ไม่พบหน้าที่คุณต้องการ</h1>
     <p class="text-muted small mb-4">
       ลิงก์นี้อาจถูกลบ ย้ายที่อยู่ หรือพิมพ์ URL ไม่ถูกต้อง ลองกลับไปหน้าหลักหรือค้นหาเรื่องอื่นแทน
     </p>
     <div class="d-flex justify-content-center gap-2 flex-wrap">
-      <button type="button" onclick="history.back()" class="btn btn-glass rounded-pill px-4">
-        <i class="bi bi-arrow-left me-1"></i>ย้อนกลับ
+      <button type="button" onclick="history.back()" class="btn-subtle">
+        <i class="bi bi-arrow-left"></i> ย้อนกลับ
       </button>
-      <a href="{{ url_for('main.index') }}" class="btn btn-pink rounded-pill px-4">
-        <i class="bi bi-house-door me-1"></i>กลับหน้าหลัก
+      <a href="{{ url_for('main.index') }}" class="btn-accent">
+        กลับหน้าหลัก
       </a>
     </div>
   </div>

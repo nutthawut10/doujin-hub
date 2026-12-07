@@ -1,83 +1,91 @@
 {% extends "admin/_layout.html" %}
-{% block title %}Tags / Genres{% endblock %}
+{% block title %}หมวดหมู่ — Admin{% endblock %}
+
 {% block admin_content %}
-
-<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-  <h3 class="h4 fw-bold mb-0 d-flex align-items-center gap-2">
-    <span>🏷️ Tags / Genres / Artists</span>
-    <span class="badge rounded-pill bg-pink fs-6" id="tagVisibleCount">{{ rows | length }}</span>
-  </h3>
-  <div class="d-flex align-items-center gap-2 flex-wrap w-100 w-sm-auto">
-    <input id="tagSearch" type="search"
-           class="form-control form-control-sm rounded-pill px-3 admin-search-input flex-grow-1"
-           placeholder="🔍 กรองชื่อ หรือ slug..." aria-label="กรอง Tags">
+<div class="admin-page-header">
+  <div>
+    <h1 class="admin-page-title d-flex align-items-center gap-2">
+      <span>หมวดหมู่และแท็ก</span>
+      <span class="badge-soft badge-soft-muted admin-num" id="tagVisibleCount">{{ rows | length }}</span>
+    </h1>
+    <p class="admin-page-sub">จัดการหมวดหมู่ (Genre), ศิลปิน (Artist) และแท็กทั้งหมด</p>
   </div>
 </div>
 
-{# ── Type Filter Pills ── #}
-<div class="d-flex flex-wrap gap-2 mb-3">
-  <div class="segmented-control flex-wrap" id="tagTypeFilter">
-    <button type="button" class="sort-pill active" data-type="all">ทั้งหมด</button>
-    <button type="button" class="sort-pill" data-type="genre">Genre</button>
-    <button type="button" class="sort-pill" data-type="artist">Artist</button>
-    <button type="button" class="sort-pill" data-type="other">อื่นๆ</button>
+{# ── Filter Toolbar ── #}
+<div class="surface-card p-3 mb-3">
+  <div class="d-flex flex-column flex-sm-row align-items-stretch align-items-sm-center justify-content-between gap-2">
+    <div class="input-group input-group-sm admin-filter-input">
+      <span class="input-group-text bg-transparent border-end-0 text-muted"><i class="bi bi-search"></i></span>
+      <input id="tagSearch" type="search" class="form-control border-start-0"
+             placeholder="กรองชื่อ หรือ slug..." aria-label="กรองหมวดหมู่และแท็ก">
+    </div>
+    <div class="seg-control" id="tagTypeFilter" role="group" aria-label="กรองตามประเภท">
+      <button type="button" class="seg-btn active" data-type="all">ทั้งหมด</button>
+      <button type="button" class="seg-btn" data-type="genre">Genre</button>
+      <button type="button" class="seg-btn" data-type="artist">Artist</button>
+      <button type="button" class="seg-btn" data-type="other">อื่นๆ</button>
+    </div>
   </div>
 </div>
 
-<div class="table-glass-wrap">
+{# ── Tags Table ── #}
+<div class="table-wrap">
   <div class="table-responsive">
-    <table class="table table-hover table-sm align-middle" id="tagsTable">
+    <table class="table table-hover align-middle mb-0" style="font-size:0.86rem" id="tagsTable">
       <thead>
         <tr>
-          <th style="width:52px">#</th>
-          <th style="width:100px">ประเภท</th>
-          <th style="min-width:160px">ชื่อ</th>
+          <th style="width:60px">#</th>
+          <th style="width:105px">ประเภท</th>
+          <th style="min-width:180px">ชื่อ</th>
           <th>Slug</th>
-          <th class="text-center" style="width:90px">จำนวน</th>
+          <th class="text-end" style="width:95px">จำนวนเรื่อง</th>
           <th class="text-end" style="width:80px">จัดการ</th>
         </tr>
       </thead>
       <tbody>
       {% for t, c in rows %}
       <tr class="tag-row"
-          data-type="{{ t.type if t.type in ('genre','artist') else 'other' }}"
+          data-type="{{ t.type if t.type in ('genre', 'artist') else 'other' }}"
           data-search="{{ (t.name ~ ' ' ~ t.slug ~ ' ' ~ t.type) | lower }}">
-        <td class="text-muted">{{ t.id }}</td>
+        <td class="text-muted admin-num">{{ t.id }}</td>
         <td>
           {% if t.type == 'genre' %}
-            <span class="badge rounded-pill bg-primary">genre</span>
+            <span class="badge-soft">genre</span>
           {% elif t.type == 'artist' %}
-            <span class="badge rounded-pill bg-info text-dark">artist</span>
+            <span class="badge-soft badge-soft-success">artist</span>
           {% else %}
-            <span class="badge rounded-pill bg-secondary">{{ t.type }}</span>
+            <span class="badge-soft badge-soft-muted">{{ t.type }}</span>
           {% endif %}
         </td>
         <td>
           {% if t.type == 'genre' %}
-            <a class="admin-link fw-semibold" href="{{ url_for('main.genre', slug=t.slug) }}" target="_blank" rel="noopener">{{ t.name }}</a>
+            <a class="admin-link fw-medium" href="{{ url_for('main.genre', slug=t.slug) }}" target="_blank" rel="noopener">{{ t.name }}</a>
           {% elif t.type == 'artist' %}
-            <a class="admin-link fw-semibold" href="{{ url_for('main.artist', slug=t.slug) }}" target="_blank" rel="noopener">{{ t.name }}</a>
+            <a class="admin-link fw-medium" href="{{ url_for('main.artist', slug=t.slug) }}" target="_blank" rel="noopener">{{ t.name }}</a>
           {% else %}
-            <span class="fw-semibold">{{ t.name }}</span>
+            <span class="fw-medium">{{ t.name }}</span>
           {% endif %}
         </td>
         <td class="text-muted small text-break">{{ t.slug }}</td>
-        <td class="text-center"><span class="badge rounded-pill bg-pink">{{ c }}</span></td>
+        <td class="text-end admin-num text-muted">{{ "{:,}".format(c) }}</td>
         <td class="text-end text-nowrap">
           <form class="d-inline" method="post" action="{{ url_for('admin.tag_delete', tid=t.id) }}"
                 onsubmit="return confirm('ลบแท็ก {{ t.name | e }} จริงหรือไม่?')">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button class="btn btn-sm btn-outline-danger py-1 px-2" type="submit" title="ลบแท็ก">
-              <i class="bi bi-trash"></i>
+            <button class="btn btn-sm btn-danger-subtle py-1 px-2" type="submit" title="ลบแท็ก" aria-label="ลบแท็ก">
+              <i class="bi bi-trash3"></i>
             </button>
           </form>
         </td>
       </tr>
       {% else %}
-      <tr id="tagsEmptyInitial"><td colspan="6" class="text-center text-muted py-4">ยังไม่มี Tags</td></tr>
+      <tr id="tagsEmptyInitial">
+        <td colspan="6" class="text-center text-muted py-5">ยังไม่มีหมวดหมู่หรือแท็ก</td>
+      </tr>
       {% endfor %}
       <tr id="tagsEmptyFilter" class="d-none">
-        <td colspan="6" class="text-center text-muted py-4">ไม่พบแท็กที่ตรงกับคำค้นหา</td>
+        <td colspan="6" class="text-center text-muted py-5">ไม่พบรายการที่ตรงกับคำค้นหา</td>
       </tr>
       </tbody>
     </table>

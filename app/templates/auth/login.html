@@ -1,186 +1,18 @@
 {% extends "base.html" %}
 {% block title %}เข้าสู่ระบบ — DoujinHub{% endblock %}
 
-{% block head %}
-<style>
-  .app-navbar,
-  .site-footer,
-  .ios-tabbar,
-  .scroll-top-btn {
-    display: none !important;
-  }
-  body {
-    padding-bottom: 0 !important;
-  }
-  .app-main-container {
-    min-height: 100dvh;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    padding: 0.75rem !important;
-  }
-  .app-main-container > .alert {
-    width: 100%;
-    max-width: 380px;
-    padding: 0.6rem 2.25rem 0.6rem 0.85rem;
-    font-size: 0.84rem;
-    border-radius: 12px;
-    margin-bottom: 0.65rem;
-  }
-  .auth-card {
-    width: 100%;
-    max-width: 380px;
-    background: var(--bg-glass, rgba(15, 19, 24, 0.82));
-    backdrop-filter: blur(22px) saturate(180%);
-    -webkit-backdrop-filter: blur(22px) saturate(180%);
-    border: 1px solid var(--border-2, rgba(255, 255, 255, 0.12));
-    border-radius: 22px;
-    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.32);
-    padding: 1.5rem 1.35rem;
-  }
-  .auth-header {
-    text-align: center;
-    margin-bottom: 1.15rem;
-  }
-  .auth-icon-badge {
-    width: 44px;
-    height: 44px;
-    border-radius: 13px;
-    margin: 0 auto 0.6rem;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: linear-gradient(135deg, var(--pink, #ec4899), var(--purple, #a855f7));
-    color: #fff;
-    font-size: 1.2rem;
-    box-shadow: 0 8px 20px rgba(236, 72, 153, 0.32);
-  }
-  .auth-title {
-    font-weight: 700;
-    font-size: 1.25rem;
-    letter-spacing: -0.02em;
-    margin: 0 0 0.15rem;
-  }
-  .auth-subtitle {
-    color: var(--text-muted, #64748b);
-    font-size: 0.82rem;
-    margin: 0;
-  }
-  .ios-field {
-    margin-bottom: 0.75rem;
-  }
-  .ios-label {
-    display: block;
-    font-size: 0.78rem;
-    font-weight: 600;
-    color: var(--text-muted, #94a3b8);
-    margin-bottom: 0.3rem;
-    padding-left: 0.1rem;
-  }
-  .ios-input-wrap {
-    position: relative;
-    display: flex;
-    align-items: center;
-  }
-  .ios-input-icon {
-    position: absolute;
-    left: 13px;
-    color: var(--text-muted, #64748b);
-    font-size: 0.95rem;
-    pointer-events: none;
-  }
-  .ios-input {
-    width: 100%;
-    min-height: 44px;
-    height: 46px;
-    border-radius: 12px;
-    border: 1px solid var(--border-2, rgba(255, 255, 255, 0.12));
-    background: var(--bg-card-2, rgba(20, 25, 32, 0.85));
-    color: var(--text, #e2e8f0);
-    padding: 0 2.65rem 0 2.45rem;
-    font-size: 1rem;
-    transition: border-color 0.2s, box-shadow 0.2s;
-  }
-  .ios-input:focus {
-    outline: none;
-    border-color: var(--pink, #ec4899);
-    box-shadow: 0 0 0 3px rgba(236, 72, 153, 0.16);
-  }
-  .ios-toggle-pw {
-    position: absolute;
-    right: 5px;
-    width: 36px;
-    height: 36px;
-    border: none;
-    background: transparent;
-    color: var(--text-muted, #64748b);
-    border-radius: 9px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-  }
-  .ios-toggle-pw:hover {
-    color: var(--text, #e2e8f0);
-    background: var(--border, rgba(255, 255, 255, 0.06));
-  }
-  .auth-remember {
-    margin: 0.5rem 0 0.95rem;
-  }
-  .ios-submit {
-    min-height: 44px;
-    height: 46px;
-    border-radius: 12px;
-    font-weight: 600;
-    font-size: 0.95rem;
-  }
-  .auth-divider {
-    height: 1px;
-    background: var(--border, rgba(255, 255, 255, 0.08));
-    margin: 1rem 0 0.85rem;
-  }
-  .auth-switch {
-    text-align: center;
-    font-size: 0.85rem;
-    color: var(--text-muted, #64748b);
-  }
-  .auth-switch a {
-    color: var(--pink, #ec4899);
-    font-weight: 600;
-    text-decoration: none;
-  }
-  .auth-switch a:hover {
-    text-decoration: underline;
-  }
-  @media (max-width: 420px) {
-    .app-main-container {
-      padding: 0.5rem 0.65rem !important;
-    }
-    .auth-card {
-      padding: 1.2rem 1.05rem;
-      border-radius: 18px;
-    }
-    .auth-header {
-      margin-bottom: 0.9rem;
-    }
-    .ios-input,
-    .ios-submit {
-      height: 44px;
-    }
-  }
-</style>
-{% endblock %}
-
 {% block content %}
 <div class="auth-card">
-  <div class="auth-header">
-    <div class="auth-icon-badge">
-      <i class="bi bi-shield-lock-fill"></i>
-    </div>
-    <h1 class="auth-title">เข้าสู่ระบบ</h1>
-    <p class="auth-subtitle">DoujinHub</p>
+  <div class="auth-brand">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="3" y="4" width="8" height="16" rx="1.5"></rect>
+      <rect x="13" y="4" width="8" height="16" rx="1.5"></rect>
+    </svg>
+    <span>DoujinHub</span>
   </div>
+
+  <h1 class="auth-title">เข้าสู่ระบบ</h1>
+  <p class="auth-sub">ลงชื่อเข้าใช้เพื่อเข้าถึงคลังอ่านของคุณ</p>
 
   <form method="post" action="{{ url_for('auth.login', next=next_url or None) }}" novalidate>
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -188,66 +20,53 @@
       <input type="hidden" name="next" value="{{ next_url }}">
     {% endif %}
 
-    <div class="ios-field">
-      <label class="ios-label" for="login-username">ชื่อผู้ใช้ หรือ อีเมล</label>
-      <div class="ios-input-wrap">
-        <i class="bi bi-person ios-input-icon"></i>
-        <input
-          id="login-username"
-          class="ios-input"
-          type="text"
-          name="username"
-          value="{{ username or '' }}"
-          placeholder="username หรือ email"
-          autocomplete="username"
-          autofocus
-          required
-        >
+    <div class="auth-field">
+      <label class="auth-label" for="login-username">ชื่อผู้ใช้ หรือ อีเมล</label>
+      <div class="auth-input-wrap">
+        <input id="login-username"
+               class="auth-input"
+               type="text"
+               name="username"
+               value="{{ username or '' }}"
+               placeholder="username หรือ email"
+               autocomplete="username"
+               autofocus
+               required>
       </div>
     </div>
 
-    <div class="ios-field">
-      <label class="ios-label" for="login-password">รหัสผ่าน</label>
-      <div class="ios-input-wrap">
-        <i class="bi bi-lock ios-input-icon"></i>
-        <input
-          id="login-password"
-          class="ios-input"
-          type="password"
-          name="password"
-          placeholder="กรอกรหัสผ่าน"
-          autocomplete="current-password"
-          required
-        >
-        <button
-          type="button"
-          class="ios-toggle-pw"
-          aria-label="แสดงหรือซ่อนรหัสผ่าน"
-          onclick="togglePassword('login-password', this)"
-        >
+    <div class="auth-field">
+      <label class="auth-label" for="login-password">รหัสผ่าน</label>
+      <div class="auth-input-wrap">
+        <input id="login-password"
+               class="auth-input auth-input-pw"
+               type="password"
+               name="password"
+               placeholder="กรอกรหัสผ่าน"
+               autocomplete="current-password"
+               required>
+        <button type="button"
+                class="auth-pw-toggle"
+                aria-label="แสดงหรือซ่อนรหัสผ่าน"
+                onclick="togglePassword('login-password', this)">
           <i class="bi bi-eye"></i>
         </button>
       </div>
     </div>
 
-    <div class="auth-remember">
-      <div class="form-check">
-        <input class="form-check-input" type="checkbox" id="remember-me" name="remember" value="1" checked>
-        <label class="form-check-label small" for="remember-me" style="color:var(--text-muted)">
-          จดจำการเข้าสู่ระบบ
-        </label>
-      </div>
+    <div class="form-check mb-3">
+      <input class="form-check-input" type="checkbox" id="remember-me" name="remember" value="1" checked>
+      <label class="form-check-label small text-muted" for="remember-me">
+        จดจำการเข้าสู่ระบบ
+      </label>
     </div>
 
-    <button type="submit" class="btn btn-pink w-100 ios-submit d-flex align-items-center justify-content-center gap-2">
-      <i class="bi bi-box-arrow-in-right"></i>
-      <span>เข้าสู่ระบบ</span>
+    <button type="submit" class="btn-accent w-100" style="height:40px">
+      เข้าสู่ระบบ
     </button>
   </form>
 
-  <div class="auth-divider"></div>
-
-  <div class="auth-switch">
+  <div class="auth-footer">
     ยังไม่มีบัญชี?
     <a href="{{ url_for('auth.register', next=next_url or None) }}">สมัครสมาชิก</a>
   </div>
@@ -259,12 +78,10 @@
 function togglePassword(inputId, btn) {
   const el = document.getElementById(inputId);
   if (!el) return;
-  const isHidden = el.type === 'password';
-  el.type = isHidden ? 'text' : 'password';
-  const icon = btn.querySelector('i');
-  if (icon) {
-    icon.className = isHidden ? 'bi bi-eye-slash' : 'bi bi-eye';
-  }
+  const isHidden = el.type === "password";
+  el.type = isHidden ? "text" : "password";
+  const icon = btn.querySelector("i");
+  if (icon) icon.className = isHidden ? "bi bi-eye-slash" : "bi bi-eye";
 }
 </script>
 {% endblock %}

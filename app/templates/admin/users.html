@@ -1,37 +1,52 @@
 {% extends "admin/_layout.html" %}
-{% block title %}Users{% endblock %}
-{% block admin_content %}
+{% block title %}ผู้ใช้ — Admin{% endblock %}
 
-<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-  <h3 class="h4 fw-bold mb-0 d-flex align-items-center gap-2">
-    <span>👥 ผู้ใช้งาน</span>
-    <span class="badge rounded-pill bg-pink fs-6">{{ rows | length }}</span>
-  </h3>
+{% block admin_content %}
+<div class="admin-page-header">
+  <div>
+    <h1 class="admin-page-title d-flex align-items-center gap-2">
+      <span>ผู้ใช้งาน</span>
+      <span class="badge-soft badge-soft-muted admin-num" id="userVisibleCount">{{ rows | length }}</span>
+    </h1>
+    <p class="admin-page-sub">เพิ่มบัญชีผู้ใช้และกำหนดสิทธิ์ผู้ดูแลระบบ</p>
+  </div>
+  <div class="input-group input-group-sm admin-filter-input">
+    <span class="input-group-text bg-transparent border-end-0 text-muted"><i class="bi bi-search"></i></span>
+    <input id="userSearch" type="search" class="form-control border-start-0"
+           placeholder="กรองชื่อผู้ใช้ หรืออีเมล..." aria-label="กรองผู้ใช้งาน">
+  </div>
 </div>
 
-{# ── Add User Glass Form ── #}
-<div class="meta-block mb-4">
-  <h6 class="admin-card-title mb-3"><i class="bi bi-person-plus text-pink me-2"></i>เพิ่มผู้ใช้ใหม่</h6>
-  <form class="row g-2 g-sm-3 align-items-end" method="post">
+{# ── Add User Card (Spacious 3-col inputs + separate action row, zero overlap) ── #}
+<div class="surface-card p-3 p-md-4 mb-4">
+  <h2 class="admin-section-title mb-3">เพิ่มผู้ใช้ใหม่</h2>
+  <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <div class="col-12 col-md-4">
-      <label class="form-label small text-muted mb-1" for="addUsername">ชื่อผู้ใช้</label>
-      <input id="addUsername" class="form-control form-control-sm" name="username" placeholder="username" required autocomplete="off">
-    </div>
-    <div class="col-12 col-md-4">
-      <label class="form-label small text-muted mb-1" for="addEmail">อีเมล</label>
-      <input id="addEmail" class="form-control form-control-sm" name="email" type="email" placeholder="user@example.com" required autocomplete="off">
-    </div>
-    <div class="col-12 col-md-4">
-      <label class="form-label small text-muted mb-1" for="addPassword">รหัสผ่าน</label>
-      <input id="addPassword" class="form-control form-control-sm" type="password" name="password" placeholder="••••••••" required autocomplete="new-password">
-    </div>
-    <div class="col-12 d-flex align-items-center justify-content-between flex-wrap gap-3 pt-1">
-      <div class="form-check form-switch mb-0">
-        <input class="form-check-input" type="checkbox" name="is_admin" id="adm">
-        <label class="form-check-label small fw-semibold" for="adm">ให้สิทธิ์ผู้ดูแลระบบ (Admin)</label>
+    <div class="row g-3">
+      <div class="col-12 col-md-4">
+        <label class="form-label small fw-medium mb-1" for="addUsername">ชื่อผู้ใช้</label>
+        <input id="addUsername" class="form-control form-control-sm" name="username"
+               placeholder="username" required autocomplete="off">
       </div>
-      <button class="btn btn-pink btn-sm rounded-pill px-4 py-2 text-nowrap" type="submit">
+      <div class="col-12 col-md-4">
+        <label class="form-label small fw-medium mb-1" for="addEmail">อีเมล</label>
+        <input id="addEmail" class="form-control form-control-sm" name="email" type="email"
+               placeholder="user@example.com" required autocomplete="off">
+      </div>
+      <div class="col-12 col-md-4">
+        <label class="form-label small fw-medium mb-1" for="addPassword">รหัสผ่าน</label>
+        <input id="addPassword" class="form-control form-control-sm" name="password" type="password"
+               placeholder="อย่างน้อย 6 ตัวอักษร" required autocomplete="new-password">
+      </div>
+    </div>
+
+    <div class="d-flex align-items-center justify-content-between flex-wrap gap-3 mt-3 pt-3 border-top"
+         style="border-color:var(--border, rgba(255,255,255,0.08)) !important">
+      <div class="form-check form-switch m-0">
+        <input class="form-check-input" type="checkbox" role="switch" name="is_admin" id="adm">
+        <label class="form-check-label small fw-medium" for="adm">ให้สิทธิ์ผู้ดูแลระบบ (Admin)</label>
+      </div>
+      <button class="btn btn-sm btn-accent px-3 text-nowrap" type="submit">
         <i class="bi bi-plus-lg me-1"></i>เพิ่มผู้ใช้
       </button>
     </div>
@@ -39,67 +54,67 @@
 </div>
 
 {# ── Users Table ── #}
-<div class="table-glass-wrap">
+<div class="table-wrap">
   <div class="table-responsive">
-    <table class="table table-hover align-middle" style="font-size:.86rem">
+    <table class="table table-hover align-middle mb-0" style="font-size:0.86rem" id="usersTable">
       <thead>
         <tr>
-          <th style="width:52px">#</th>
-          <th style="min-width:150px">ชื่อผู้ใช้</th>
-          <th style="min-width:180px">อีเมล</th>
-          <th class="text-center" style="width:100px">สิทธิ์</th>
-          <th>สร้างเมื่อ</th>
-          <th class="text-end" style="width:150px">จัดการ</th>
+          <th style="width:60px">#</th>
+          <th style="min-width:160px">ชื่อผู้ใช้</th>
+          <th style="min-width:190px">อีเมล</th>
+          <th style="width:105px">สิทธิ์</th>
+          <th style="width:120px">สร้างเมื่อ</th>
+          <th class="text-end" style="width:120px">จัดการ</th>
         </tr>
       </thead>
       <tbody>
       {% for u in rows %}
       {% set is_self = (u.id == current_user.id) %}
-      <tr>
-        <td class="text-muted">{{ u.id }}</td>
-        <td class="fw-semibold">
+      <tr class="user-row" data-search="{{ (u.username ~ ' ' ~ u.email) | lower }}">
+        <td class="text-muted admin-num">{{ u.id }}</td>
+        <td class="fw-medium">
           <span>{{ u.username }}</span>
           {% if is_self %}
-            <span class="badge rounded-pill bg-info text-dark ms-1" style="font-size:.7rem">(You)</span>
+            <span class="badge-soft badge-soft-muted ms-1" style="font-size:0.7rem">คุณ</span>
           {% endif %}
         </td>
         <td class="text-muted text-break">{{ u.email }}</td>
-        <td class="text-center text-nowrap">
+        <td class="text-nowrap">
           {% if u.is_admin %}
-            <span class="badge rounded-pill bg-pink"><i class="bi bi-shield-fill-check me-1"></i>Admin</span>
+            <span class="badge-soft">Admin</span>
           {% else %}
-            <span class="badge rounded-pill bg-secondary">User</span>
+            <span class="badge-soft badge-soft-muted">User</span>
           {% endif %}
         </td>
-        <td class="small text-muted text-nowrap">
+        <td class="small text-muted text-nowrap admin-num">
           {{ u.created_at.strftime('%Y-%m-%d') if u.created_at else '—' }}
         </td>
         <td class="text-end text-nowrap">
           <div class="d-inline-flex align-items-center gap-1">
             {% if is_self %}
-              <button class="btn btn-sm btn-glass py-1 px-2" type="button" disabled
-                      title="ไม่สามารถเปลี่ยนสิทธิ์บัญชีตัวเองได้">
+              <button class="btn btn-sm btn-subtle py-1 px-2" type="button" disabled
+                      title="ไม่สามารถเปลี่ยนสิทธิ์บัญชีตัวเองได้" aria-label="ไม่สามารถเปลี่ยนสิทธิ์บัญชีตัวเองได้">
                 <i class="bi bi-shield-slash"></i>
               </button>
-              <button class="btn btn-sm btn-outline-danger py-1 px-2" type="button" disabled
-                      title="ไม่สามารถลบบัญชีตัวเองได้">
-                <i class="bi bi-trash"></i>
+              <button class="btn btn-sm btn-danger-subtle py-1 px-2" type="button" disabled
+                      title="ไม่สามารถลบบัญชีตัวเองได้" aria-label="ไม่สามารถลบบัญชีตัวเองได้">
+                <i class="bi bi-trash3"></i>
               </button>
             {% else %}
               <form class="d-inline" method="post" action="{{ url_for('admin.user_toggle_admin', uid=u.id) }}"
                     onsubmit="return confirm('{{ 'ปลดสิทธิ์ Admin ของ ' ~ u.username if u.is_admin else 'ตั้ง ' ~ u.username ~ ' เป็น Admin' }} ใช่หรือไม่?')">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <button class="btn btn-sm {{ 'btn-outline-warning' if u.is_admin else 'btn-outline-info' }} py-1 px-2"
-                        type="submit"
-                        title="{{ 'ปลดสิทธิ์ Admin' if u.is_admin else 'ตั้งเป็น Admin' }}">
+                <button class="btn btn-sm btn-subtle py-1 px-2" type="submit"
+                        title="{{ 'ปลดสิทธิ์ Admin' if u.is_admin else 'ตั้งเป็น Admin' }}"
+                        aria-label="{{ 'ปลดสิทธิ์ Admin' if u.is_admin else 'ตั้งเป็น Admin' }}">
                   <i class="bi {{ 'bi-shield-minus' if u.is_admin else 'bi-shield-plus' }}"></i>
                 </button>
               </form>
               <form class="d-inline" method="post" action="{{ url_for('admin.user_delete', uid=u.id) }}"
                     onsubmit="return confirm('ลบผู้ใช้ {{ u.username | e }} จริงหรือไม่?')">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <button class="btn btn-sm btn-outline-danger py-1 px-2" type="submit" title="ลบผู้ใช้">
-                  <i class="bi bi-trash"></i>
+                <button class="btn btn-sm btn-danger-subtle py-1 px-2" type="submit" title="ลบผู้ใช้" aria-label="ลบผู้ใช้">
+                  <i class="bi bi-trash3"></i>
                 </button>
               </form>
             {% endif %}
@@ -107,10 +122,40 @@
         </td>
       </tr>
       {% else %}
-      <tr><td colspan="6" class="text-center text-muted py-4">ยังไม่มีผู้ใช้งาน</td></tr>
+      <tr id="usersEmptyInitial">
+        <td colspan="6" class="text-center text-muted py-5">ยังไม่มีผู้ใช้งาน</td>
+      </tr>
       {% endfor %}
+      <tr id="usersEmptyFilter" class="d-none">
+        <td colspan="6" class="text-center text-muted py-5">ไม่พบผู้ใช้งานที่ตรงกับคำค้นหา</td>
+      </tr>
       </tbody>
     </table>
   </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const searchInput = document.getElementById('userSearch');
+  const countEl     = document.getElementById('userVisibleCount');
+  const emptyRow    = document.getElementById('usersEmptyFilter');
+  const rows        = Array.from(document.querySelectorAll('.user-row'));
+
+  searchInput?.addEventListener('input', () => {
+    const q = searchInput.value.trim().toLowerCase();
+    let visible = 0;
+    rows.forEach(tr => {
+      const show = !q || (tr.dataset.search || '').includes(q);
+      tr.classList.toggle('d-none', !show);
+      if (show) visible++;
+    });
+    if (countEl) countEl.textContent = visible;
+    if (emptyRow && rows.length > 0) {
+      emptyRow.classList.toggle('d-none', visible > 0);
+    }
+  });
+})();
+</script>
 {% endblock %}

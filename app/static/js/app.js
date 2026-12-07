@@ -26,10 +26,11 @@
     const kind = type || "info";
     const iconMap = {
       success: "bi-check-circle-fill text-success",
-      pink: "bi-heart-fill text-pink",
+      pink: "bi-heart-fill toast-icon-heart",
+      heart: "bi-heart-fill toast-icon-heart",
       error: "bi-exclamation-circle-fill text-danger",
       warning: "bi-exclamation-triangle-fill text-warning",
-      info: "bi-info-circle-fill text-pink",
+      info: "bi-info-circle-fill toast-icon-accent",
     };
     const iconClass = iconMap[kind] || iconMap.info;
 
@@ -39,7 +40,7 @@
     }
 
     const toast = document.createElement("div");
-    toast.className = `ios-toast ios-toast-${kind}`;
+    toast.className = `editorial-toast editorial-toast-${kind}`;
     toast.setAttribute("role", "status");
     toast.innerHTML = `<i class="bi ${iconClass}"></i><span>${escapeHtml(msg)}</span>`;
     container.appendChild(toast);
@@ -76,8 +77,8 @@
     const cur = root.getAttribute("data-bs-theme") || "dark";
     const isDark = cur === "dark";
     const iconHtml = isDark
-      ? '<i class="bi bi-moon-stars-fill"></i>'
-      : '<i class="bi bi-sun-fill"></i>';
+      ? '<i class="bi bi-moon"></i>'
+      : '<i class="bi bi-sun"></i>';
 
     document.querySelectorAll("[data-theme-toggle]").forEach((btn) => {
       btn.innerHTML = iconHtml;
@@ -85,7 +86,7 @@
     });
 
     if (themeMeta) {
-      themeMeta.setAttribute("content", isDark ? "#07090f" : "#eef2f9");
+      themeMeta.setAttribute("content", isDark ? "#0b0c0e" : "#fafafa");
     }
   }
 
@@ -336,7 +337,7 @@
     function renderHint() {
       activeIndex = -1;
       qsResults.innerHTML =
-        '<div class="quick-search-hint"><i class="bi bi-stars text-pink me-1"></i>พิมพ์เพื่อค้นหาทันที หรือกด <kbd>Enter</kbd> เพื่อดูผลลัพธ์ทั้งหมด</div>';
+        '<div class="quick-search-hint">พิมพ์เพื่อค้นหาทันที หรือกด <kbd>Enter</kbd> เพื่อดูผลลัพธ์ทั้งหมด</div>';
     }
 
     function renderResults(items, q) {

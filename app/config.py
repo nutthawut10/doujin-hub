@@ -5,11 +5,21 @@ from dotenv import load_dotenv
 load_dotenv()
 
 
+def _env_int(name: str, default: int) -> int:
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        return int(raw.strip())
+    except ValueError:
+        return default
+
+
 class Config:
     SECRET_KEY = os.getenv("SECRET_KEY", "dev-secret-change-in-production")
 
     DB_HOST = os.getenv("DB_HOST", "localhost")
-    DB_PORT = int(os.getenv("DB_PORT", "3306"))
+    DB_PORT = _env_int("DB_PORT", 3306)
     DB_USER = os.getenv("DB_USER", "root")
     DB_PASSWORD = os.getenv("DB_PASSWORD", "")
     DB_NAME = os.getenv("DB_NAME", "doujin")
@@ -23,8 +33,8 @@ class Config:
         {
             "pool_pre_ping": True,
             "pool_recycle": 280,
-            "pool_size": int(os.getenv("DB_POOL_SIZE", "10")),
-            "max_overflow": int(os.getenv("DB_MAX_OVERFLOW", "20")),
+            "pool_size": _env_int("DB_POOL_SIZE", 10),
+            "max_overflow": _env_int("DB_MAX_OVERFLOW", 20),
         }
         if SQLALCHEMY_DATABASE_URI.startswith("mysql")
         else {"pool_pre_ping": True}
@@ -48,7 +58,7 @@ class Config:
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
         "(KHTML, like Gecko) Chrome/124.0 Safari/537.36",
     )
-    SCRAPER_INTERVAL_MINUTES = int(os.getenv("SCRAPER_INTERVAL_MINUTES", "60"))
+    SCRAPER_INTERVAL_MINUTES = _env_int("SCRAPER_INTERVAL_MINUTES", 60)
     SCRAPER_AUTO_START = os.getenv("SCRAPER_AUTO_START", "1") == "1"
 
     # Admin account (set ADMIN_PASSWORD in .env — never hardcode real passwords in source)

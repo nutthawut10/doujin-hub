@@ -155,8 +155,16 @@ def _write_state_unlocked(state):
                 os.fsync(f.fileno())
             except OSError:
                 pass
-        os.replace(tmp_path, STATE_FILE_PATH)
-        tmp_path = None
+        for _attempt in range(3):
+            try:
+                os.replace(tmp_path, STATE_FILE_PATH)
+                tmp_path = None
+                break
+            except PermissionError:
+                time.sleep(0.02)
+        if tmp_path is not None:
+            os.replace(tmp_path, STATE_FILE_PATH)
+            tmp_path = None
     except OSError as e:
         log.warning("atomic write scrape state failed: %s", e)
     finally:
@@ -641,7 +649,9 @@ class MikuScraper:
     # -------- Persist --------
     def upsert_manga(self, data, slug):
         """Insert or update a Manga from parsed data. Returns (manga, created_bool)."""
-        manga = Manga.query.filter_by(slug=slug).first()
+        manga = Manga.query.filter(
+            (Manga.slug == slug) | (Manga.source_url == data["source_url"])
+        ).first()
         created = False
         if not manga:
             manga = Manga(slug=slug, source_url=data["source_url"], title=data["title"] or slug)
@@ -656,13 +666,16 @@ class MikuScraper:
         manga.parody = data.get("series") or manga.parody
         manga.posted_at = data.get("posted_at") or manga.posted_at
         imgs = data.get("images") or []
-        manga.page_count = len(imgs)
+        if imgs or created:
+            manga.page_count = len(imgs)
 
         # Series
         if data.get("series"):
             sname = data["series"][:255]
             sslug = slugify(sname) or sname.lower()[:180]
-            series = Series.query.filter_by(slug=sslug).first()
+            series = Series.query.filter(
+                (Series.slug == sslug) | (Series.name == sname)
+            ).first()
             if not series:
                 series = Series(name=sname, slug=sslug, cover_url=data.get("cover_url"))
                 db.session.add(series)
@@ -851,6 +864,7 @@ def _run_scrape_locked(app, max_pages=2, max_items=None):
 
                 # Per-item transaction with deadlock retry & clean rollback on error
                 saved = False
+                item_failed = False
                 for attempt in range(3):
                     try:
                         _, created = scraper.upsert_manga(detail, slug)
@@ -868,14 +882,16 @@ def _run_scrape_locked(app, max_pages=2, max_items=None):
                             time.sleep(0.5 + attempt)
                             continue
                         log.error("DB OperationalError on %s: %s", slug, oe)
+                        item_failed = True
                         failed += 1
                         break
                     except Exception as ex:
                         db.session.rollback()
                         log.error("Failed to save %s: %s", slug, ex)
+                        item_failed = True
                         failed += 1
                         break
-                if not saved and not failed:
+                if not saved and not item_failed:
                     log.error("giving up on %s after deadlocks", slug)
                     failed += 1
 
@@ -1176,17 +1192,44 @@ def _fetch_links_locked(app, link_ids=None, limit=50):
 
 
 def reset_all_data(app):
-    """Wipe scraped data (manga, pages, tags, series, links). Keeps users."""
+    """Wipe scraped data (manga, pages, tags, series, links, favorites, history). Keeps users."""
     set_progress(is_running=False)
+    tables = [
+        "favorites",
+        "reading_history",
+        "view_logs",
+        "manga_tags",
+        "pages",
+        "source_links",
+        "manga",
+        "tags",
+        "series",
+        "scrape_logs",
+    ]
     with app.app_context():
         from sqlalchemy import text
-        db.session.execute(text("SET FOREIGN_KEY_CHECKS=0"))
-        for t in ["view_logs", "manga_tags", "pages", "manga", "source_links",
-                  "tags", "series", "scrape_logs"]:
+        dialect = db.engine.dialect.name
+        if dialect == "mysql":
             try:
-                db.session.execute(text(f"TRUNCATE TABLE `{t}`"))
-            except Exception as e:
-                log.warning("truncate %s: %s", t, e)
-        db.session.execute(text("SET FOREIGN_KEY_CHECKS=1"))
-        db.session.commit()
+                db.session.execute(text("SET FOREIGN_KEY_CHECKS=0"))
+                for t in tables:
+                    db.session.execute(text(f"TRUNCATE TABLE `{t}`"))
+                db.session.commit()
+            except Exception:
+                db.session.rollback()
+                raise
+            finally:
+                try:
+                    db.session.execute(text("SET FOREIGN_KEY_CHECKS=1"))
+                    db.session.commit()
+                except Exception:
+                    db.session.rollback()
+        else:
+            try:
+                for t in tables:
+                    db.session.execute(text(f'DELETE FROM "{t}"'))
+                db.session.commit()
+            except Exception:
+                db.session.rollback()
+                raise
         return {"status": "ok"}

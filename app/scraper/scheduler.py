@@ -113,7 +113,10 @@ def start_scheduler(app):
         return None
 
     _scheduler = BackgroundScheduler(daemon=True, timezone="UTC")
-    minutes = max(5, int(app.config.get("SCRAPER_INTERVAL_MINUTES", 60)))
+    try:
+        minutes = max(5, int(app.config.get("SCRAPER_INTERVAL_MINUTES", 60)))
+    except (TypeError, ValueError):
+        minutes = 60
 
     def job():
         try:

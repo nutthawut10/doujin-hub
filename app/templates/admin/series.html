@@ -1,55 +1,60 @@
 {% extends "admin/_layout.html" %}
-{% block title %}Series{% endblock %}
-{% block admin_content %}
+{% block title %}ซีรีส์ — Admin{% endblock %}
 
-<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-  <h3 class="h4 fw-bold mb-0 d-flex align-items-center gap-2">
-    <span>📚 Series</span>
-    <span class="badge rounded-pill bg-pink fs-6" id="seriesVisibleCount">{{ rows | length }}</span>
-  </h3>
-  <div class="d-flex align-items-center gap-2 flex-wrap w-100 w-sm-auto">
-    <input id="seriesSearch" type="search"
-           class="form-control form-control-sm rounded-pill px-3 admin-search-input flex-grow-1"
-           placeholder="🔍 กรองชื่อ Series หรือ slug..." aria-label="กรอง Series">
+{% block admin_content %}
+<div class="admin-page-header">
+  <div>
+    <h1 class="admin-page-title d-flex align-items-center gap-2">
+      <span>ซีรีส์</span>
+      <span class="badge-soft badge-soft-muted admin-num" id="seriesVisibleCount">{{ rows | length }}</span>
+    </h1>
+    <p class="admin-page-sub">รายการซีรีส์และ Parody ทั้งหมดในระบบ</p>
+  </div>
+  <div class="input-group input-group-sm admin-filter-input">
+    <span class="input-group-text bg-transparent border-end-0 text-muted"><i class="bi bi-search"></i></span>
+    <input id="seriesSearch" type="search" class="form-control border-start-0"
+           placeholder="กรองชื่อซีรีส์ หรือ slug..." aria-label="กรองซีรีส์">
   </div>
 </div>
 
-<div class="table-glass-wrap">
+<div class="table-wrap">
   <div class="table-responsive">
-    <table class="table table-hover table-sm align-middle" id="seriesTable">
+    <table class="table table-hover align-middle mb-0" style="font-size:0.86rem" id="seriesTable">
       <thead>
         <tr>
-          <th style="width:52px">#</th>
-          <th style="min-width:170px">ชื่อ Series</th>
+          <th style="width:60px">#</th>
+          <th style="min-width:190px">ชื่อซีรีส์</th>
           <th>Slug</th>
-          <th class="text-center" style="width:110px">จำนวนเรื่อง</th>
+          <th class="text-end" style="width:110px">จำนวนเรื่อง</th>
           <th class="text-end" style="width:80px">จัดการ</th>
         </tr>
       </thead>
       <tbody>
       {% for s, c in rows %}
       <tr class="series-row" data-search="{{ (s.name ~ ' ' ~ s.slug) | lower }}">
-        <td class="text-muted">{{ s.id }}</td>
+        <td class="text-muted admin-num">{{ s.id }}</td>
         <td>
-          <a class="admin-link fw-semibold" href="{{ url_for('main.series', slug=s.slug) }}" target="_blank" rel="noopener">{{ s.name }}</a>
+          <a class="admin-link fw-medium" href="{{ url_for('main.series', slug=s.slug) }}" target="_blank" rel="noopener">{{ s.name }}</a>
         </td>
         <td class="text-muted small text-break">{{ s.slug }}</td>
-        <td class="text-center"><span class="badge rounded-pill bg-pink">{{ c }}</span></td>
+        <td class="text-end admin-num text-muted">{{ "{:,}".format(c) }}</td>
         <td class="text-end text-nowrap">
           <form class="d-inline" method="post" action="{{ url_for('admin.series_delete', sid=s.id) }}"
-                onsubmit="return confirm('ลบ Series {{ s.name | e }} จริงหรือไม่?')">
+                onsubmit="return confirm('ลบซีรีส์ {{ s.name | e }} จริงหรือไม่?')">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button class="btn btn-sm btn-outline-danger py-1 px-2" type="submit" title="ลบ Series">
-              <i class="bi bi-trash"></i>
+            <button class="btn btn-sm btn-danger-subtle py-1 px-2" type="submit" title="ลบซีรีส์" aria-label="ลบซีรีส์">
+              <i class="bi bi-trash3"></i>
             </button>
           </form>
         </td>
       </tr>
       {% else %}
-      <tr id="seriesEmptyInitial"><td colspan="5" class="text-center text-muted py-4">ยังไม่มี Series</td></tr>
+      <tr id="seriesEmptyInitial">
+        <td colspan="5" class="text-center text-muted py-5">ยังไม่มีข้อมูลซีรีส์</td>
+      </tr>
       {% endfor %}
       <tr id="seriesEmptyFilter" class="d-none">
-        <td colspan="5" class="text-center text-muted py-4">ไม่พบ Series ที่ตรงกับคำค้นหา</td>
+        <td colspan="5" class="text-center text-muted py-5">ไม่พบซีรีส์ที่ตรงกับคำค้นหา</td>
       </tr>
       </tbody>
     </table>

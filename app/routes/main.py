@@ -1,6 +1,6 @@
 import random
-from flask import Blueprint, g, render_template, request, make_response, current_app, redirect, url_for
-from flask_login import current_user
+from flask import Blueprint, g, render_template, request, make_response, current_app, redirect, url_for, abort
+from flask_login import current_user, login_required
 from sqlalchemy import or_, desc, func
 from sqlalchemy.orm import joinedload, selectinload
 
@@ -10,13 +10,18 @@ from ..models import Manga, Tag, Series, Favorite, ReadingHistory
 bp = Blueprint("main", __name__)
 
 
+def _escape_like(term: str) -> str:
+    """Escape SQL LIKE wildcards (%, _, \\) so user input is matched literally."""
+    return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 def _public_cached_response(html: str, max_age: int = 60):
-    """Attach safe Cache-Control for anonymous visitors only."""
+    """Attach safe Cache-Control headers."""
     resp = make_response(html)
     if not current_user.is_authenticated:
         resp.headers["Cache-Control"] = f"public, max-age={max_age}"
     else:
-        resp.headers["Cache-Control"] = "private, no-cache"
+        resp.headers["Cache-Control"] = "private, no-store"
     return resp
 
 
@@ -41,6 +46,8 @@ def _get_favorite_ids():
 def index():
     page = max(1, request.args.get("page", 1, type=int))
     sort = request.args.get("sort", "new")
+    if sort not in ("new", "popular"):
+        sort = "new"
     per_page = current_app.config.get("PER_PAGE", 24)
     q = Manga.query.filter_by(is_published=True)
     if sort == "popular":
@@ -82,6 +89,8 @@ def detail(slug):
         .filter_by(slug=slug)
         .first_or_404()
     )
+    if not manga.is_published and not (current_user.is_authenticated and current_user.is_admin):
+        abort(404)
     related = []
     if manga.series_id:
         related = (
@@ -134,14 +143,22 @@ def detail(slug):
 
 @bp.route("/search")
 def search():
-    q = (request.args.get("q") or "").strip()
+    q = (request.args.get("q") or "").strip()[:200]
     page = max(1, request.args.get("page", 1, type=int))
     per_page = current_app.config.get("PER_PAGE", 24)
     query = Manga.query.filter_by(is_published=True)
     if q:
-        like = f"%{q}%"
-        query = query.filter(or_(Manga.title.ilike(like), Manga.artist.ilike(like), Manga.parody.ilike(like)))
-    pagination = query.order_by(desc(Manga.created_at)).paginate(page=page, per_page=per_page, error_out=False)
+        like = f"%{_escape_like(q)}%"
+        query = query.filter(
+            or_(
+                Manga.title.ilike(like, escape="\\"),
+                Manga.artist.ilike(like, escape="\\"),
+                Manga.parody.ilike(like, escape="\\"),
+            )
+        )
+    pagination = query.order_by(desc(Manga.created_at), desc(Manga.id)).paginate(
+        page=page, per_page=per_page, error_out=False
+    )
     return render_template("search.html", q=q, pagination=pagination)
 
 
@@ -202,6 +219,7 @@ def all_genres():
 
 
 @bp.route("/favorites")
+@login_required
 def favorites():
     page = max(1, request.args.get("page", 1, type=int))
     per_page = current_app.config.get("PER_PAGE", 24)
@@ -219,6 +237,7 @@ def favorites():
 
 
 @bp.route("/history")
+@login_required
 def history():
     items = (
         ReadingHistory.query.options(joinedload(ReadingHistory.manga))

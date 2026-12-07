@@ -6,6 +6,7 @@ from urllib.parse import urlparse
 from flask import Blueprint, render_template, request, redirect, url_for, flash
 from flask_login import login_user, logout_user, login_required, current_user
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 
 from ..extensions import db
 from ..models import User
@@ -56,15 +57,25 @@ def _reset_rate_limit(action: str) -> None:
         _rate_buckets.pop(key, None)
 
 
+_DISALLOWED_NEXT_PATHS = frozenset({"/auth/login", "/auth/register", "/auth/logout"})
+
+
 def _is_safe_redirect_url(target: str | None) -> bool:
-    """Prevent open redirects: allow only relative paths on this host."""
+    """Prevent open redirects and auth redirect loops: allow only relative non-auth paths."""
     if not target:
         return False
     target = target.strip()
     if not target.startswith("/") or target.startswith("//") or "\\" in target:
         return False
+    if any(ord(c) < 32 or ord(c) == 127 for c in target):
+        return False
     parsed = urlparse(target)
-    return parsed.scheme == "" and parsed.netloc == ""
+    if parsed.scheme != "" or parsed.netloc != "":
+        return False
+    norm_path = parsed.path.rstrip("/") or "/"
+    if norm_path in _DISALLOWED_NEXT_PATHS:
+        return False
+    return True
 
 
 def _safe_next_url(default_endpoint: str) -> str:
@@ -101,7 +112,8 @@ def login():
             return render_template("auth/login.html", username=username, next_url=next_url), 400
 
         user = User.query.filter(
-            (User.username == username) | (func.lower(User.email) == username.lower())
+            (func.lower(User.username) == username.lower())
+            | (func.lower(User.email) == username.lower())
         ).first()
         if user and user.check_password(password):
             _reset_rate_limit("login")
@@ -189,7 +201,20 @@ def register():
         user = User(username=username, email=email, is_admin=False)
         user.set_password(password)
         db.session.add(user)
-        db.session.commit()
+        try:
+            db.session.commit()
+        except IntegrityError:
+            db.session.rollback()
+            errors["username"] = "ชื่อผู้ใช้หรืออีเมลนี้ถูกใช้งานแล้ว"
+            return (
+                render_template(
+                    "auth/register.html",
+                    errors=errors,
+                    form_data=form_data,
+                    next_url=next_url,
+                ),
+                400,
+            )
 
         _reset_rate_limit("register")
         login_user(user, remember=True)

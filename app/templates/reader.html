@@ -1,21 +1,20 @@
 {% extends "base.html" %}
-{% block title %}อ่าน - {{ manga.title }}{% endblock %}
+{% block title %}อ่าน — {{ manga.title }}{% endblock %}
 {% block content %}
 <div class="reader-progress-track" aria-hidden="true">
   <div class="reader-progress-bar" id="readerProgressBar"></div>
 </div>
 
 <div class="reader-page-wrap">
-  {# ── Floating iOS Liquid Glass Top Toolbar ── #}
   <div id="readerToolbar" class="reader-toolbar">
-    <a href="{{ url_for('main.detail', slug=manga.slug) }}" class="reader-btn" title="กลับหน้ารายละเอียด">
+    <a href="{{ url_for('main.detail', slug=manga.slug) }}" class="reader-tool-btn" title="กลับหน้ารายละเอียด">
       <i class="bi bi-chevron-left"></i>
       <span class="d-none d-sm-inline">กลับ</span>
     </a>
 
-    <div class="text-truncate mx-1 flex-grow-1 text-center">
-      <strong style="font-size:.9rem">{{ manga.title }}</strong>
-      <div class="small text-muted" style="font-size:.72rem">
+    <div class="text-truncate mx-2 flex-grow-1 text-center">
+      <div class="fw-semibold text-truncate" style="font-size:.875rem">{{ manga.title }}</div>
+      <div class="text-subtle tabular-nums" style="font-size:.72rem">
         หน้า <span id="curPage">{{ current }}</span> / {{ pages|length }}
       </div>
     </div>
@@ -23,26 +22,25 @@
     <div class="d-flex align-items-center gap-1" role="group" aria-label="เครื่องมือการอ่าน">
       {% if current_user.is_authenticated %}
       <button type="button"
-              class="reader-btn reader-fav-btn{% if is_favorited %} is-favorited{% endif %}"
+              class="reader-tool-btn{% if is_favorited %} is-favorited{% endif %}"
               data-fav-id="{{ manga.id }}"
               aria-pressed="{{ 'true' if is_favorited else 'false' }}"
               title="{{ 'นำออกจากรายการโปรด' if is_favorited else 'เพิ่มในรายการโปรด' }}">
         <i class="bi bi-heart{% if is_favorited %}-fill{% endif %}"></i>
       </button>
       {% endif %}
-      <button type="button" class="reader-btn" id="modeStrip" title="โหมดเลื่อนยาว (M)">
+      <button type="button" class="reader-tool-btn" id="modeStrip" title="โหมดเลื่อนยาว (M)">
         <i class="bi bi-view-stacked"></i>
       </button>
-      <button type="button" class="reader-btn" id="modeSingle" title="โหมดทีละหน้า (M)">
+      <button type="button" class="reader-tool-btn" id="modeSingle" title="โหมดทีละหน้า (M)">
         <i class="bi bi-file-earmark-image"></i>
       </button>
-      <button type="button" class="reader-btn" id="fitWidth" title="เต็มความกว้าง (F)">
+      <button type="button" class="reader-tool-btn" id="fitWidth" title="เต็มความกว้าง (F)">
         <i class="bi bi-arrows-expand-vertical"></i>
       </button>
     </div>
   </div>
 
-  {# ── Reader Images ── #}
   <div id="reader"
        class="reader strip"
        data-initial-page="{{ current }}"
@@ -59,7 +57,6 @@
     {% endfor %}
   </div>
 
-  {# ── Floating iOS Liquid Glass Bottom HUD with Scrubber ── #}
   <div id="readerHud" class="reader-hud">
     <div class="reader-hud-scrubber-row">
       <span class="reader-hud-counter">
@@ -75,14 +72,17 @@
     </div>
 
     <div class="reader-hud-actions">
-      <button type="button" id="hudPrevBtn" class="btn btn-sm btn-glass rounded-pill px-3">
-        <i class="bi bi-chevron-left"></i> <span class="d-none d-sm-inline">ก่อนหน้า</span>
+      <button type="button" id="hudPrevBtn" class="btn-subtle btn-sm">
+        <i class="bi bi-chevron-left"></i>
+        <span class="d-none d-sm-inline">ก่อนหน้า</span>
       </button>
-      <a class="btn btn-sm btn-glass rounded-pill px-3" href="{{ url_for('main.detail', slug=manga.slug) }}">
-        <i class="bi bi-grid"></i> <span class="d-none d-sm-inline">หน้ารวม</span>
+      <a class="btn-ghost btn-sm" href="{{ url_for('main.detail', slug=manga.slug) }}">
+        <i class="bi bi-grid"></i>
+        <span class="d-none d-sm-inline">รายละเอียด</span>
       </a>
-      <button type="button" id="hudNextBtn" class="btn btn-sm btn-pink rounded-pill px-3">
-        <span class="d-none d-sm-inline">ถัดไป</span> <i class="bi bi-chevron-right"></i>
+      <button type="button" id="hudNextBtn" class="btn-accent btn-sm">
+        <span class="d-none d-sm-inline">ถัดไป</span>
+        <i class="bi bi-chevron-right"></i>
       </button>
     </div>
   </div>

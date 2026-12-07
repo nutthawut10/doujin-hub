@@ -2,13 +2,15 @@
 {% from "_macros.html" import manga_card, pager with context %}
 {% block title %}รายการโปรด — DoujinHub{% endblock %}
 {% block content %}
-<div class="page-header-glass d-flex flex-wrap align-items-center justify-content-between gap-2">
+<header class="page-head">
   <div>
-    <h1 class="h4 fw-bold mb-1"><i class="bi bi-heart-fill text-pink me-2"></i>รายการโปรด</h1>
-    <p class="text-muted small mb-0">เรื่องที่คุณบันทึกเก็บไว้สำหรับกลับมาอ่านภายหลัง</p>
+    <h1 class="page-head-title">รายการโปรด</h1>
+    <p class="page-head-sub">เรื่องที่คุณบันทึกเก็บไว้สำหรับกลับมาอ่านภายหลัง</p>
   </div>
-  <span class="stat-pill"><i class="bi bi-bookmark-heart text-pink"></i> <span id="favTotalCount">{{ pagination.total }}</span> เรื่อง</span>
-</div>
+  <span class="badge-soft-muted tabular-nums">
+    <span id="favTotalCount">{{ pagination.total }}</span> เรื่อง
+  </span>
+</header>
 
 {% if pagination.items %}
 <div class="manga-grid" id="favoritesGrid" data-favorites-page="1">
@@ -16,16 +18,14 @@
 </div>
 {{ pager(pagination, 'main.favorites') }}
 {% else %}
-<div class="page-header-glass text-center py-5">
-  <i class="bi bi-heart" style="font-size:3.2rem;opacity:.32;display:block;margin-bottom:.75rem"></i>
-  <h2 class="h5 fw-bold mb-1">ยังไม่มีรายการโปรด</h2>
-  <p class="text-muted small mb-3">กดไอคอนหัวใจที่มุมขวาบนของการ์ดเรื่องที่ชอบ เพื่อเก็บไว้ในรายการนี้</p>
+<div class="empty-state">
+  <i class="bi bi-heart empty-state-icon"></i>
+  <h2 class="h6 mb-1">ยังไม่มีรายการโปรด</h2>
+  <p class="text-muted small mb-3">กดไอคอนหัวใจที่มุมขวาบนของการ์ดเพื่อเก็บเรื่องที่ชอบไว้ที่นี่</p>
   <div class="d-flex justify-content-center gap-2 flex-wrap">
-    <a href="{{ url_for('main.index') }}" class="btn btn-pink rounded-pill px-4">
-      <i class="bi bi-house-door me-1"></i>สำรวจหน้าหลัก
-    </a>
-    <a href="{{ url_for('main.random_manga') }}" class="btn btn-glass rounded-pill px-4">
-      <i class="bi bi-shuffle text-pink me-1"></i>สุ่มเรื่องอ่าน
+    <a href="{{ url_for('main.index') }}" class="btn-accent btn-sm">สำรวจหน้าหลัก</a>
+    <a href="{{ url_for('main.random_manga') }}" class="btn-subtle btn-sm">
+      <i class="bi bi-shuffle"></i> สุ่มเรื่องอ่าน
     </a>
   </div>
 </div>

@@ -10,8 +10,15 @@ from .config import Config
 from .extensions import db, login_manager, csrf
 
 _APP_START_TIME = time.monotonic()
-_TOP_TAGS_CACHE = {"ts": 0.0, "data": []}
+_TOP_TAGS_CACHE = {"ts": 0.0, "loaded": False, "data": []}
 _TOP_TAGS_TTL = 300.0  # 5 minutes
+
+
+def invalidate_top_tags_cache():
+    """Clear the in-memory top-tags cache after tag mutations."""
+    _TOP_TAGS_CACHE["ts"] = 0.0
+    _TOP_TAGS_CACHE["loaded"] = False
+    _TOP_TAGS_CACHE["data"] = []
 
 
 def ensure_admin_user(app):
@@ -92,7 +99,6 @@ def create_app(config_class=Config):
 
     db.init_app(app)
     login_manager.init_app(app)
-    csrf.init_app(app)
 
     from .models import User, Tag, Favorite, ReadingHistory  # noqa: F401
 
@@ -149,6 +155,11 @@ def create_app(config_class=Config):
         next_target = request.full_path if request.query_string else request.path
         return redirect(url_for("auth.login", next=next_target))
 
+    # Initialize CSRFProtect after require_login_everywhere so unauthenticated
+    # API POSTs receive 401 instead of 400 CSRF errors, while public auth forms
+    # and all authenticated POSTs remain strictly CSRF-protected.
+    csrf.init_app(app)
+
     # Security & caching headers
     @app.after_request
     def add_security_headers(response):
@@ -171,9 +182,11 @@ def create_app(config_class=Config):
         if request.path.startswith("/static/"):
             if "Cache-Control" not in response.headers:
                 response.headers["Cache-Control"] = "public, max-age=604800"
+        elif request.path in ("/health", "/api/health"):
+            response.headers["Cache-Control"] = "no-store"
         else:
             content_type = (response.headers.get("Content-Type") or "").lower()
-            if "text/html" in content_type:
+            if "text/html" in content_type or "application/json" in content_type:
                 response.headers["Cache-Control"] = "private, no-store"
         return response
 
@@ -181,7 +194,7 @@ def create_app(config_class=Config):
     @app.context_processor
     def inject_globals():
         now = time.monotonic()
-        if now - _TOP_TAGS_CACHE["ts"] > _TOP_TAGS_TTL or not _TOP_TAGS_CACHE["data"]:
+        if not _TOP_TAGS_CACHE["loaded"] or (now - _TOP_TAGS_CACHE["ts"] > _TOP_TAGS_TTL):
             try:
                 rows = (
                     db.session.query(Tag.id, Tag.name, Tag.slug, Tag.type)
@@ -193,8 +206,9 @@ def create_app(config_class=Config):
                     SimpleNamespace(id=r[0], name=r[1], slug=r[2], type=r[3]) for r in rows
                 ]
                 _TOP_TAGS_CACHE["ts"] = now
+                _TOP_TAGS_CACHE["loaded"] = True
             except Exception:
-                pass
+                db.session.rollback()
 
         fav_ids = getattr(g, "_favorite_ids", None)
         if fav_ids is None:
@@ -208,12 +222,20 @@ def create_app(config_class=Config):
                     )
                     fav_ids = {r[0] for r in fav_rows}
                 except Exception:
+                    db.session.rollback()
                     fav_ids = set()
             g._favorite_ids = fav_ids
 
         return {"top_tags": _TOP_TAGS_CACHE["data"], "favorite_ids": fav_ids}
 
     # Custom error handlers
+    @app.errorhandler(400)
+    def bad_request_error(error):
+        if request.path.startswith("/api/") or request.path == "/api":
+            desc_msg = getattr(error, "description", None) or "bad request"
+            return jsonify({"error": str(desc_msg)}), 400
+        return error
+
     @app.errorhandler(403)
     def forbidden_error(error):
         if request.path.startswith("/api/") or request.path == "/api":

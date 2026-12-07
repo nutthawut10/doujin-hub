@@ -1,20 +1,19 @@
 {% extends "base.html" %}
 {% block title %}403 ไม่มีสิทธิ์เข้าถึง — DoujinHub{% endblock %}
 {% block content %}
-<div class="error-page-wrap">
-  <div class="error-glass-card">
-    <div class="error-icon-badge"><i class="bi bi-shield-lock-fill"></i></div>
+<div class="error-wrap">
+  <div class="error-card">
     <div class="error-code">403</div>
-    <h1 class="h4 fw-bold mb-2">ไม่มีสิทธิ์เข้าถึงหน้านี้</h1>
+    <h1 class="h5 mb-2">ไม่มีสิทธิ์เข้าถึงหน้านี้</h1>
     <p class="text-muted small mb-4">
       บัญชีของคุณไม่ได้รับอนุญาตให้เข้าถึงส่วนนี้ หากคิดว่าเป็นข้อผิดพลาด โปรดติดต่อผู้ดูแลระบบ
     </p>
     <div class="d-flex justify-content-center gap-2 flex-wrap">
-      <button type="button" onclick="history.back()" class="btn btn-glass rounded-pill px-4">
-        <i class="bi bi-arrow-left me-1"></i>ย้อนกลับ
+      <button type="button" onclick="history.back()" class="btn-subtle">
+        <i class="bi bi-arrow-left"></i> ย้อนกลับ
       </button>
-      <a href="{{ url_for('main.index') }}" class="btn btn-pink rounded-pill px-4">
-        <i class="bi bi-house-door me-1"></i>กลับหน้าหลัก
+      <a href="{{ url_for('main.index') }}" class="btn-accent">
+        กลับหน้าหลัก
       </a>
     </div>
   </div>

@@ -1,7 +1,7 @@
 {% macro manga_card(m, favorite_ids=None) %}
-{% set favs = favorite_ids if favorite_ids is not none else (globals_favs if false else []) %}
+{% set favs = favorite_ids if favorite_ids is not none else [] %}
 {% set is_fav = (m.id in favs) if favs else false %}
-<div class="manga-card" data-manga-card-id="{{ m.id }}">
+<article class="manga-card" data-manga-card-id="{{ m.id }}">
   {% if current_user is defined and current_user.is_authenticated %}
   <button type="button"
           class="fav-btn{% if is_fav %} is-favorited{% endif %}"
@@ -17,20 +17,22 @@
       <img loading="lazy" decoding="async"
            src="{{ m.cover_url or url_for('static', filename='img/placeholder.svg') }}"
            alt="{{ m.title }}" referrerpolicy="no-referrer">
-      <span class="badge page-badge"><i class="bi bi-images"></i> {{ m.page_count or 0 }}</span>
-      {% if m.views %}<span class="badge view-badge"><i class="bi bi-eye"></i> {{ m.views }}</span>{% endif %}
+      <div class="cover-meta">
+        <span class="cover-pill">{{ m.page_count or 0 }} หน้า</span>
+        {% if m.views %}<span class="cover-pill"><i class="bi bi-eye"></i> {{ m.views }}</span>{% endif %}
+      </div>
     </div>
-    <div class="card-title-wrap">
-      <div class="card-title" title="{{ m.title }}">{{ m.title }}</div>
-      {% if m.artist %}<div class="card-sub"><i class="bi bi-person"></i> <span>{{ m.artist }}</span></div>{% endif %}
+    <div class="card-body-clean">
+      <div class="card-title-clean" title="{{ m.title }}">{{ m.title }}</div>
+      {% if m.artist %}<div class="card-artist-clean">{{ m.artist }}</div>{% endif %}
     </div>
   </a>
-</div>
+</article>
 {% endmacro %}
 
 {% macro pager(pagination, endpoint, args={}) %}
 {% if pagination.pages > 1 %}
-<nav class="mt-3 mt-md-4" aria-label="การแบ่งหน้า">
+<nav class="mt-4" aria-label="การแบ่งหน้า">
   <ul class="pagination justify-content-center mb-0">
     {% if pagination.has_prev %}
     <li class="page-item">

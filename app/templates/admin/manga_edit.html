@@ -1,96 +1,116 @@
 {% extends "admin/_layout.html" %}
-{% block title %}แก้ไข - {{ m.title }}{% endblock %}
-{% block page_title %}แก้ไขเรื่อง{% endblock %}
-{% block admin_content %}
+{% block title %}แก้ไขเรื่อง — Admin{% endblock %}
 
-<div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
-  <a href="{{ url_for('admin.manga_list') }}" class="btn btn-sm btn-glass rounded-pill px-3">
-    <i class="bi bi-arrow-left me-1"></i>กลับรายการเรื่อง
-  </a>
+{% block admin_content %}
+<div class="admin-page-header">
+  <div>
+    <div class="mb-2">
+      <a href="{{ url_for('admin.manga_list') }}" class="small admin-link text-muted d-inline-flex align-items-center gap-1">
+        <i class="bi bi-arrow-left"></i>กลับคลังเรื่อง
+      </a>
+    </div>
+    <h1 class="admin-page-title">แก้ไขข้อมูลเรื่อง</h1>
+  </div>
   <div class="d-flex align-items-center gap-2 flex-wrap">
     {% if m.is_published %}
-      <span class="badge rounded-pill bg-success px-3 py-2"><i class="bi bi-check-circle me-1"></i>เผยแพร่</span>
+      <span class="badge-soft badge-soft-success">
+        <span class="status-dot" style="background:var(--success, #16a34a)"></span>เผยแพร่
+      </span>
     {% else %}
-      <span class="badge rounded-pill bg-warning text-dark px-3 py-2"><i class="bi bi-eye-slash me-1"></i>ซ่อนอยู่</span>
+      <span class="badge-soft badge-soft-warning">
+        <span class="status-dot" style="background:var(--warning, #d97706)"></span>ซ่อนอยู่
+      </span>
     {% endif %}
-    <a href="{{ url_for('main.detail', slug=m.slug) }}" target="_blank" rel="noopener"
-       class="btn btn-sm btn-glass rounded-pill px-3">
+    <a href="{{ url_for('main.detail', slug=m.slug) }}" target="_blank" rel="noopener" class="btn btn-sm btn-subtle">
       <i class="bi bi-box-arrow-up-right me-1"></i>เปิดหน้าอ่าน
     </a>
   </div>
 </div>
 
 <div class="row g-3 g-md-4">
-  {# ── Left Column: Cover & Quick Info ── #}
+  {# ── Left Column: Cover Preview + Quick Stats + Cache ── #}
   <div class="col-12 col-md-4 col-lg-3">
-    <div class="meta-block h-100">
-      <div class="mb-3 overflow-hidden rounded-4" style="aspect-ratio:3/4;background:rgba(10,12,20,.6);border:1px solid var(--border)">
-        <img class="w-100 h-100" style="object-fit:cover" loading="lazy" decoding="async" referrerpolicy="no-referrer"
+    <div class="surface-card p-3 h-100 d-flex flex-column">
+      <div class="mb-3 overflow-hidden rounded-3"
+           style="aspect-ratio:3/4;background:var(--surface-2, #191c21);border:1px solid var(--border, rgba(255,255,255,0.08))">
+        <img class="w-100 h-100" style="object-fit:cover;display:block" loading="lazy" decoding="async" referrerpolicy="no-referrer"
              src="{{ m.cover_url or url_for('static', filename='img/placeholder.svg') }}" alt="{{ m.title }}">
       </div>
-      <div class="d-flex justify-content-between small text-muted mb-2">
+
+      <div class="d-flex justify-content-between small text-muted mb-2 admin-num">
         <span><i class="bi bi-images me-1"></i>{{ m.page_count or 0 }} หน้า</span>
-        <span><i class="bi bi-eye me-1"></i>{{ m.views or 0 }} วิว</span>
+        <span><i class="bi bi-eye me-1"></i>{{ "{:,}".format(m.views or 0) }} วิว</span>
       </div>
+
       <div class="small text-muted mb-3 text-break">
-        <strong>Slug:</strong> <code>{{ m.slug }}</code>
+        <div class="mb-1">Slug</div>
+        <code class="small">{{ m.slug }}</code>
       </div>
-      <form method="post" action="{{ url_for('admin.manga_cache', mid=m.id) }}">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <button class="btn btn-outline-info btn-sm w-100 rounded-pill py-2" type="submit">
-          <i class="bi bi-cloud-download me-1"></i>Cache รูปลงเซิร์ฟเวอร์
-        </button>
-      </form>
-      <div class="small mt-2 text-center">
-        {% if m.is_cached %}
-          <span class="badge rounded-pill bg-success"><i class="bi bi-check2 me-1"></i>แคชรูปแล้ว</span>
-        {% else %}
-          <span class="badge rounded-pill bg-secondary">ยังไม่แคชลงเครื่อง</span>
-        {% endif %}
+
+      <div class="mt-auto pt-2 border-top" style="border-color:var(--border, rgba(255,255,255,0.08)) !important">
+        <div class="d-flex align-items-center justify-content-between small mb-2">
+          <span class="text-muted">สถานะแคช</span>
+          {% if m.is_cached %}
+            <span class="badge-soft badge-soft-success">แคชแล้ว</span>
+          {% else %}
+            <span class="badge-soft badge-soft-muted">ยังไม่แคช</span>
+          {% endif %}
+        </div>
+        <form method="post" action="{{ url_for('admin.manga_cache', mid=m.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn btn-sm btn-subtle w-100" type="submit">
+            <i class="bi bi-cloud-arrow-down me-1"></i>แคชรูปลงเซิร์ฟเวอร์
+          </button>
+        </form>
       </div>
     </div>
   </div>
 
   {# ── Right Column: Metadata Form ── #}
   <div class="col-12 col-md-8 col-lg-9">
-    <div class="meta-block">
-      <h5 class="admin-card-title mb-3"><i class="bi bi-pencil-square text-pink me-2"></i>ข้อมูลเรื่อง</h5>
+    <div class="surface-card p-3 p-md-4">
+      <h2 class="admin-section-title mb-3">รายละเอียด</h2>
       <form method="post">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
         <div class="mb-3">
-          <label class="form-label small fw-semibold" for="inpTitle">ชื่อเรื่อง</label>
+          <label class="form-label small fw-medium" for="inpTitle">ชื่อเรื่อง</label>
           <input id="inpTitle" class="form-control" name="title" value="{{ m.title }}" required>
         </div>
+
         <div class="row g-3 mb-3">
           <div class="col-12 col-sm-6">
-            <label class="form-label small fw-semibold" for="inpArtist">ศิลปิน (Artist)</label>
-            <input id="inpArtist" class="form-control" name="artist" value="{{ m.artist or '' }}" placeholder="ชื่อศิลปิน...">
+            <label class="form-label small fw-medium" for="inpArtist">ศิลปิน (Artist)</label>
+            <input id="inpArtist" class="form-control" name="artist" value="{{ m.artist or '' }}" placeholder="ชื่อศิลปิน">
           </div>
           <div class="col-12 col-sm-6">
-            <label class="form-label small fw-semibold" for="inpParody">Parody / Series</label>
-            <input id="inpParody" class="form-control" name="parody" value="{{ m.parody or '' }}" placeholder="ชื่อ Parody หรือ Series...">
+            <label class="form-label small fw-medium" for="inpParody">Parody / ซีรีส์</label>
+            <input id="inpParody" class="form-control" name="parody" value="{{ m.parody or '' }}" placeholder="ชื่อ Parody หรือซีรีส์">
           </div>
         </div>
+
         <div class="mb-3">
-          <label class="form-label small fw-semibold" for="inpDesc">เรื่องย่อ</label>
-          <textarea id="inpDesc" class="form-control" name="description" rows="4" placeholder="รายละเอียดเพิ่มเติม...">{{ m.description or '' }}</textarea>
+          <label class="form-label small fw-medium" for="inpDesc">เรื่องย่อ</label>
+          <textarea id="inpDesc" class="form-control" name="description" rows="4" placeholder="รายละเอียดเพิ่มเติม">{{ m.description or '' }}</textarea>
         </div>
-        <div class="p-3 rounded-3 mb-4 d-flex align-items-center justify-content-between"
-             style="background:rgba(128,128,128,.07);border:1px solid var(--border)">
+
+        <div class="p-3 rounded-3 mb-4 d-flex align-items-center justify-content-between gap-3"
+             style="background:var(--surface-2, rgba(255,255,255,0.03));border:1px solid var(--border, rgba(255,255,255,0.08))">
           <div>
-            <label class="form-check-label fw-semibold d-block" for="pub">สถานะการเผยแพร่</label>
-            <span class="small text-muted">เปิดเพื่อแสดงบนหน้าเว็บหลัก ปิดเพื่อซ่อนชั่วคราว</span>
+            <label class="form-check-label fw-medium d-block small" for="pub">เผยแพร่บนหน้าเว็บ</label>
+            <span class="small text-muted">ปิดเพื่อซ่อนเรื่องนี้จากหน้าหลักและผลการค้นหา</span>
           </div>
           <div class="form-check form-switch m-0">
-            <input class="form-check-input" style="width:2.75rem;height:1.4rem" type="checkbox"
+            <input class="form-check-input" type="checkbox" role="switch"
                    name="is_published" id="pub" {% if m.is_published %}checked{% endif %}>
           </div>
         </div>
-        <div class="d-flex flex-wrap gap-2">
-          <button class="btn btn-pink rounded-pill px-4" type="submit">
-            <i class="bi bi-save me-1"></i>บันทึกการเปลี่ยนแปลง
+
+        <div class="d-flex align-items-center flex-wrap gap-2">
+          <button class="btn btn-accent px-4" type="submit">
+            <i class="bi bi-check2 me-1"></i>บันทึกการเปลี่ยนแปลง
           </button>
-          <a class="btn btn-glass rounded-pill px-4" href="{{ url_for('admin.manga_list') }}">ยกเลิก</a>
+          <a class="btn btn-subtle px-3" href="{{ url_for('admin.manga_list') }}">กลับคลังเรื่อง</a>
         </div>
       </form>
     </div>

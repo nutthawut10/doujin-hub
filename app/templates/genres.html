@@ -1,28 +1,33 @@
 {% extends "base.html" %}
 {% block title %}หมวดหมู่ทั้งหมด — DoujinHub{% endblock %}
 {% block content %}
-<div class="page-header-glass d-flex flex-wrap align-items-center justify-content-between gap-2">
+<header class="page-head">
   <div>
-    <h1 class="h4 fw-bold mb-1"><i class="bi bi-tags text-pink me-2"></i>หมวดหมู่ทั้งหมด</h1>
-    <p class="text-muted small mb-0">เลือกหมวดหมู่ที่สนใจเพื่อค้นหาเรื่องที่ต้องการ ({{ tags|length }} หมวดหมู่)</p>
+    <h1 class="page-head-title">หมวดหมู่ทั้งหมด</h1>
+    <p class="page-head-sub">เลือกหมวดหมู่เพื่อค้นหาเรื่องที่ต้องการ ({{ tags|length }} หมวดหมู่)</p>
   </div>
   {% if tags %}
-  <div style="min-width:200px;max-width:280px;width:100%">
-    <input id="genreFilterInput" type="search" class="form-control form-control-sm rounded-pill px-3"
+  <div style="min-width:210px;max-width:280px;width:100%">
+    <input id="genreFilterInput" type="search" class="form-control form-control-sm"
            placeholder="กรองหมวดหมู่..." aria-label="กรองหมวดหมู่">
   </div>
   {% endif %}
-</div>
+</header>
 
+{% if tags %}
 <div class="d-flex flex-wrap gap-2" id="genreList">
   {% for t in tags %}
-    <a href="{{ url_for('main.genre', slug=t.slug) }}" class="tag-badge tag-badge-lg" data-genre-name="{{ t.name|lower }}">
-      <i class="bi bi-hash text-pink"></i>{{ t.name }}
+    <a href="{{ url_for('main.genre', slug=t.slug) }}" class="tag-chip tag-chip-lg" data-genre-name="{{ t.name|lower }}">
+      #{{ t.name }}
     </a>
-  {% else %}
-    <div class="page-header-glass w-100 text-center py-5 text-muted">ยังไม่มีหมวดหมู่</div>
   {% endfor %}
 </div>
+{% else %}
+<div class="empty-state">
+  <i class="bi bi-tags empty-state-icon"></i>
+  <p class="mb-0 text-muted small">ยังไม่มีหมวดหมู่ในระบบ</p>
+</div>
+{% endif %}
 {% endblock %}
 {% block scripts %}
 <script>

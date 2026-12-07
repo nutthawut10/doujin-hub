@@ -1,141 +1,163 @@
 {% extends "admin/_layout.html" %}
-{% block title %}Dashboard{% endblock %}
-{% block admin_content %}
+{% block title %}ภาพรวม — Admin{% endblock %}
 
-{# ── KPI Stats Grid (2-col mobile -> 4-col desktop) ── #}
-<div class="row g-2 g-sm-3 mb-4">
-  <div class="col-6 col-md-4 col-xl-3">
+{% block admin_content %}
+<div class="admin-page-header">
+  <div>
+    <h1 class="admin-page-title">ภาพรวม</h1>
+    <p class="admin-page-sub">สรุปคลังเนื้อหา ยอดเข้าชม และสถานะการซิงก์ข้อมูลล่าสุด</p>
+  </div>
+  <div class="d-flex align-items-center gap-2">
+    <a href="{{ url_for('admin.manga_list') }}" class="btn btn-sm btn-subtle">
+      <i class="bi bi-book me-1"></i>คลังเรื่อง
+    </a>
+    <a href="{{ url_for('admin.scraper') }}" class="btn btn-sm btn-accent">
+      <i class="bi bi-cloud-arrow-down me-1"></i>Scraper
+    </a>
+  </div>
+</div>
+
+{# ── Primary 4-Column KPI Strip ── #}
+<div class="row g-3 mb-3">
+  <div class="col-6 col-lg-3">
     <a href="{{ url_for('admin.manga_list') }}" class="text-decoration-none d-block h-100">
-      <div class="stat-card h-100">
-        <div class="stat-label">เรื่องทั้งหมด</div>
-        <div class="stat-value count" data-target="{{ stats.manga | default(0) }}">0</div>
-        <i class="bi bi-book stat-icon"></i>
+      <div class="metric-card h-100">
+        <div class="d-flex align-items-center justify-content-between mb-2">
+          <span class="metric-label">เรื่องทั้งหมด</span>
+          <i class="bi bi-book text-muted"></i>
+        </div>
+        <div class="metric-value admin-num">{{ "{:,}".format(stats.manga | default(0)) }}</div>
       </div>
     </a>
   </div>
-  <div class="col-6 col-md-4 col-xl-3">
-    <div class="stat-card h-100">
-      <div class="stat-label">หน้าทั้งหมด</div>
-      <div class="stat-value count" data-target="{{ stats.pages | default(0) }}">0</div>
-      <i class="bi bi-images stat-icon"></i>
+  <div class="col-6 col-lg-3">
+    <div class="metric-card h-100">
+      <div class="d-flex align-items-center justify-content-between mb-2">
+        <span class="metric-label">หน้าทั้งหมด</span>
+        <i class="bi bi-images text-muted"></i>
+      </div>
+      <div class="metric-value admin-num">{{ "{:,}".format(stats.pages | default(0)) }}</div>
     </div>
   </div>
-  <div class="col-6 col-md-4 col-xl-3">
-    <div class="stat-card h-100">
-      <div class="stat-label">ยอดวิวรวม</div>
-      <div class="stat-value count" data-target="{{ stats.views_total | default(0) }}">0</div>
-      <i class="bi bi-eye stat-icon"></i>
+  <div class="col-6 col-lg-3">
+    <div class="metric-card h-100">
+      <div class="d-flex align-items-center justify-content-between mb-2">
+        <span class="metric-label">ยอดวิวรวม</span>
+        <i class="bi bi-eye text-muted"></i>
+      </div>
+      <div class="metric-value admin-num">{{ "{:,}".format(stats.views_total | default(0)) }}</div>
     </div>
   </div>
-  <div class="col-6 col-md-4 col-xl-3">
+  <div class="col-6 col-lg-3">
     <a href="{{ url_for('admin.users') }}" class="text-decoration-none d-block h-100">
-      <div class="stat-card h-100">
-        <div class="stat-label">ผู้ใช้งาน</div>
-        <div class="stat-value count" data-target="{{ stats.users | default(0) }}">0</div>
-        <i class="bi bi-people stat-icon"></i>
-      </div>
-    </a>
-  </div>
-  <div class="col-6 col-md-4 col-xl-3">
-    <div class="stat-card h-100">
-      <div class="stat-label">รายการโปรด</div>
-      <div class="stat-value count" data-target="{{ stats.favorites | default(0) }}">0</div>
-      <i class="bi bi-heart-fill stat-icon"></i>
-    </div>
-  </div>
-  <div class="col-6 col-md-4 col-xl-3">
-    <a href="{{ url_for('admin.scraper', status='pending') }}" class="text-decoration-none d-block h-100">
-      <div class="stat-card h-100">
-        <div class="stat-label">คิวรอดึงข้อมูล</div>
-        <div class="stat-value {% if (stats.source_pending | default(0)) > 0 %}text-warning{% endif %} count"
-             data-target="{{ stats.source_pending | default(0) }}">0</div>
-        <i class="bi bi-hourglass-split stat-icon"></i>
-      </div>
-    </a>
-  </div>
-  <div class="col-6 col-md-4 col-xl-3">
-    <a href="{{ url_for('admin.tags') }}" class="text-decoration-none d-block h-100">
-      <div class="stat-card h-100">
-        <div class="stat-label">หมวดหมู่</div>
-        <div class="stat-value count" data-target="{{ stats.genres | default(0) }}">0</div>
-        <i class="bi bi-tags stat-icon"></i>
-      </div>
-    </a>
-  </div>
-  <div class="col-6 col-md-4 col-xl-3">
-    <a href="{{ url_for('admin.series_list') }}" class="text-decoration-none d-block h-100">
-      <div class="stat-card h-100">
-        <div class="stat-label">Series</div>
-        <div class="stat-value count" data-target="{{ stats.series | default(0) }}">0</div>
-        <i class="bi bi-collection stat-icon"></i>
+      <div class="metric-card h-100">
+        <div class="d-flex align-items-center justify-content-between mb-2">
+          <span class="metric-label">ผู้ใช้ / รายการโปรด</span>
+          <i class="bi bi-people text-muted"></i>
+        </div>
+        <div class="metric-value admin-num">{{ "{:,}".format(stats.users | default(0)) }}</div>
+        <div class="small text-muted mt-1 admin-num">
+          {{ "{:,}".format(stats.favorites | default(0)) }} รายการโปรด
+        </div>
       </div>
     </a>
   </div>
 </div>
 
-{# ── Analytics Charts ── #}
+{# ── Secondary Subtle Status Line ── #}
+<div class="surface-card px-3 py-2 mb-4 d-flex align-items-center flex-wrap gap-3 gap-md-4 small">
+  <a href="{{ url_for('admin.tags') }}" class="admin-link d-inline-flex align-items-center gap-2">
+    <span class="text-muted">หมวดหมู่</span>
+    <span class="fw-semibold admin-num">{{ "{:,}".format(stats.genres | default(0)) }}</span>
+  </a>
+  <span class="text-muted opacity-25 d-none d-sm-inline">|</span>
+  <a href="{{ url_for('admin.series_list') }}" class="admin-link d-inline-flex align-items-center gap-2">
+    <span class="text-muted">ซีรีส์</span>
+    <span class="fw-semibold admin-num">{{ "{:,}".format(stats.series | default(0)) }}</span>
+  </a>
+  <span class="text-muted opacity-25 d-none d-sm-inline">|</span>
+  <a href="{{ url_for('admin.scraper', status='pending') }}" class="admin-link d-inline-flex align-items-center gap-2">
+    <span class="status-dot" style="background:{{ 'var(--warning, #d97706)' if (stats.source_pending | default(0)) > 0 else 'var(--success, #16a34a)' }}"></span>
+    <span class="text-muted">คิวรอ Scrape</span>
+    <span class="fw-semibold admin-num">{{ "{:,}".format(stats.source_pending | default(0)) }}</span>
+  </a>
+</div>
+
+{# ── Calm Analytics Charts ── #}
 <div class="row g-3 mb-4">
-  <div class="col-12 col-xl-7">
-    <div class="chart-card h-100">
-      <h6>วิวรายวัน (14 วัน)</h6>
-      <div style="position:relative;height:250px;min-width:0;overflow:hidden">
+  <div class="col-12 col-lg-7">
+    <div class="surface-card p-3 p-md-4 h-100">
+      <div class="d-flex align-items-center justify-content-between mb-3">
+        <h2 class="admin-section-title">ยอดวิวรายวัน</h2>
+        <span class="small text-muted">14 วันล่าสุด</span>
+      </div>
+      <div style="position:relative;height:230px;min-width:0">
         <canvas id="chartViews"></canvas>
       </div>
     </div>
   </div>
-  <div class="col-12 col-xl-5">
-    <div class="chart-card h-100">
-      <h6>หมวดหมู่ยอดนิยม</h6>
-      <div style="position:relative;height:250px;min-width:0;overflow:hidden">
-        <canvas id="chartGenres"></canvas>
+  <div class="col-12 col-lg-5">
+    <div class="surface-card p-3 p-md-4 h-100">
+      <div class="d-flex align-items-center justify-content-between mb-3">
+        <h2 class="admin-section-title">ประวัติการ Scrape</h2>
+        <span class="small text-muted">เพิ่ม / อัปเดต</span>
       </div>
-    </div>
-  </div>
-  <div class="col-12 col-xl-7">
-    <div class="chart-card h-100">
-      <h6>ประวัติการ Scrape</h6>
-      <div style="position:relative;height:210px;min-width:0;overflow:hidden">
+      <div style="position:relative;height:230px;min-width:0">
         <canvas id="chartScrape"></canvas>
       </div>
     </div>
   </div>
-  <div class="col-12 col-xl-5">
-    <div class="chart-card h-100 d-flex flex-column">
-      <div class="d-flex align-items-center justify-content-between mb-2">
-        <h6 class="mb-0">การ Scrape ล่าสุด</h6>
-        <a href="{{ url_for('admin.scraper') }}" class="btn btn-sm btn-glass rounded-pill px-3 py-1" style="font-size:.76rem">
-          จัดการ <i class="bi bi-arrow-right ms-1"></i>
-        </a>
+</div>
+
+{# ── Top Genres & Recent Scrapes ── #}
+<div class="row g-3 mb-4">
+  <div class="col-12 col-lg-5">
+    <div class="surface-card p-3 p-md-4 h-100">
+      <div class="d-flex align-items-center justify-content-between mb-3">
+        <h2 class="admin-section-title">หมวดหมู่ยอดนิยม</h2>
+        <a href="{{ url_for('admin.tags') }}" class="small admin-link text-muted">ทั้งหมด</a>
       </div>
-      <div class="flex-grow-1 d-flex flex-column gap-2 mt-1">
+      <div id="topGenresList" class="d-flex flex-column gap-3">
+        <div class="small text-muted py-3 text-center">กำลังโหลดข้อมูล...</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-12 col-lg-7">
+    <div class="surface-card p-3 p-md-4 h-100 d-flex flex-column">
+      <div class="d-flex align-items-center justify-content-between mb-3">
+        <h2 class="admin-section-title">การ Scrape ล่าสุด</h2>
+        <a href="{{ url_for('admin.scraper') }}" class="small admin-link text-muted">จัดการ Scraper</a>
+      </div>
+      <div class="d-flex flex-column gap-2 flex-grow-1">
         {% for l in last_scrapes %}
-        <div class="d-flex align-items-start justify-content-between gap-2 p-2 rounded-3"
-             style="background:rgba(128,128,128,.07);border:1px solid var(--border)">
+        <div class="d-flex align-items-start justify-content-between gap-3 py-2 {% if not loop.last %}border-bottom{% endif %}"
+             style="border-color:var(--border, rgba(255,255,255,0.08)) !important">
           <div class="min-w-0">
             <div class="d-flex align-items-center gap-2 flex-wrap">
               {% if l.status == 'success' %}
-                <span class="badge rounded-pill bg-success">success</span>
+                <span class="badge-soft badge-soft-success">สำเร็จ</span>
               {% elif l.status == 'running' %}
-                <span class="badge rounded-pill bg-warning text-dark">running</span>
+                <span class="badge-soft badge-soft-warning">กำลังรัน</span>
               {% elif l.status == 'skipped' %}
-                <span class="badge rounded-pill bg-secondary">skipped</span>
+                <span class="badge-soft badge-soft-muted">ข้าม</span>
               {% else %}
-                <span class="badge rounded-pill bg-danger">failed</span>
+                <span class="badge-soft badge-soft-danger">ล้มเหลว</span>
               {% endif %}
-              <span class="small text-muted text-nowrap">
-                {{ l.started_at.strftime('%m-%d %H:%M') if l.started_at else '—' }}
+              <span class="small text-muted admin-num">
+                {{ l.started_at.strftime('%Y-%m-%d %H:%M') if l.started_at else '—' }}
               </span>
             </div>
             {% if l.message %}
-            <div class="small text-muted text-truncate mt-1" style="max-width:260px" title="{{ l.message }}">
+            <div class="small text-muted text-truncate mt-1" style="max-width:420px" title="{{ l.message }}">
               {{ l.message }}
             </div>
             {% endif %}
           </div>
-          <div class="text-end text-nowrap small flex-shrink-0">
-            <span class="text-success fw-semibold">+{{ l.items_added or 0 }}</span>
+          <div class="text-end text-nowrap small admin-num flex-shrink-0">
+            <span class="fw-semibold" style="color:var(--success, #16a34a)">+{{ l.items_added or 0 }}</span>
             <span class="text-muted mx-1">/</span>
-            <span class="text-info fw-semibold">{{ l.items_updated or 0 }}</span>
+            <span class="text-muted">{{ l.items_updated or 0 }}</span>
           </div>
         </div>
         {% else %}
@@ -146,137 +168,134 @@
   </div>
 </div>
 
-{# ── Recent Manga Grid ── #}
-<div class="d-flex align-items-center justify-content-between mt-4 mb-3 flex-wrap gap-2">
-  <h5 class="section-title mb-0"><i class="bi bi-stars text-pink"></i> เรื่องล่าสุด</h5>
-  <a href="{{ url_for('admin.manga_list') }}" class="btn btn-sm btn-glass rounded-pill px-3">
-    ดูทั้งหมด <i class="bi bi-arrow-right ms-1"></i>
-  </a>
-</div>
-<div class="manga-grid">
-{% for m in recent %}
-  <a class="manga-card" href="{{ url_for('admin.manga_edit', mid=m.id) }}" title="แก้ไข: {{ m.title }}">
-    <div class="cover-wrap">
-      <img loading="lazy" decoding="async" referrerpolicy="no-referrer"
-           src="{{ m.cover_url or url_for('static', filename='img/placeholder.svg') }}"
-           alt="{{ m.title }}">
-      {% if m.page_count %}
-      <span class="page-badge"><i class="bi bi-images"></i> {{ m.page_count }}</span>
-      {% endif %}
-      <span class="view-badge"><i class="bi bi-eye"></i> {{ m.views or 0 }}</span>
-    </div>
-    <div class="card-title-wrap">
-      <div class="card-title">{{ m.title }}</div>
-      <div class="card-sub">
-        {% if m.is_published %}
-          <span class="text-success"><i class="bi bi-check-circle-fill"></i> เผยแพร่</span>
+{# ── Recent Manga ── #}
+<div class="surface-card p-3 p-md-4">
+  <div class="d-flex align-items-center justify-content-between mb-3">
+    <h2 class="admin-section-title">เรื่องล่าสุด</h2>
+    <a href="{{ url_for('admin.manga_list') }}" class="small admin-link text-muted">
+      ดูทั้งหมด <i class="bi bi-arrow-right ms-1"></i>
+    </a>
+  </div>
+  {% if recent %}
+  <div class="row g-2 g-md-3">
+    {% for m in recent %}
+    <div class="col-12 col-sm-6 col-lg-3">
+      <a href="{{ url_for('admin.manga_edit', mid=m.id) }}"
+         class="d-flex align-items-center gap-3 p-2 rounded-3 text-decoration-none admin-link"
+         style="border:1px solid var(--border, rgba(255,255,255,0.08));background:var(--surface-2, rgba(255,255,255,0.02))">
+        {% if m.cover_url %}
+          <img class="admin-thumb" loading="lazy" decoding="async" referrerpolicy="no-referrer"
+               src="{{ m.cover_url }}" alt="{{ m.title }}">
         {% else %}
-          <span class="text-warning"><i class="bi bi-eye-slash-fill"></i> ซ่อน</span>
+          <span class="admin-thumb-placeholder"><i class="bi bi-image"></i></span>
         {% endif %}
-      </div>
+        <div class="min-w-0 flex-grow-1">
+          <div class="fw-medium small text-truncate" title="{{ m.title }}">{{ m.title }}</div>
+          <div class="d-flex align-items-center gap-2 mt-1 small text-muted admin-num">
+            <span>{{ m.page_count or 0 }} หน้า</span>
+            <span>·</span>
+            <span>{{ "{:,}".format(m.views or 0) }} วิว</span>
+          </div>
+          <div class="mt-1">
+            {% if m.is_published %}
+              <span class="badge-soft badge-soft-success" style="font-size:0.7rem">เผยแพร่</span>
+            {% else %}
+              <span class="badge-soft badge-soft-warning" style="font-size:0.7rem">ซ่อน</span>
+            {% endif %}
+          </div>
+        </div>
+      </a>
     </div>
-  </a>
-{% else %}
-  <div class="meta-block text-center text-muted py-4" style="grid-column:1 / -1">ยังไม่มีข้อมูลเรื่อง</div>
-{% endfor %}
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="text-center text-muted small py-4">ยังไม่มีข้อมูลเรื่อง</div>
+  {% endif %}
 </div>
-
 {% endblock %}
 
 {% block scripts %}
 <script>
 (function () {
-  // Animated number counters
-  document.querySelectorAll('.count').forEach(el => {
-    const target = +el.dataset.target || 0;
-    if (target === 0) { el.textContent = '0'; return; }
-    const dur = 750;
-    const start = performance.now();
-    function tick(now) {
-      const p = Math.min(1, (now - start) / dur);
-      const eased = 1 - Math.pow(1 - p, 3);
-      el.textContent = Math.round(target * eased).toLocaleString();
-      if (p < 1) requestAnimationFrame(tick);
-    }
-    requestAnimationFrame(tick);
-  });
-
-  const palette = ['#ec4899','#a855f7','#0a84ff','#30d158','#f59e0b','#ef4444','#06b6d4','#84cc16','#f97316','#8b5cf6'];
   const charts = {};
 
-  function getChartColors() {
+  function getThemePalette() {
     const isLight = document.documentElement.getAttribute('data-bs-theme') === 'light';
     return {
-      text:       isLight ? '#334155' : '#94a3b8',
-      grid:       isLight ? 'rgba(15, 23, 42, 0.08)' : 'rgba(255, 255, 255, 0.08)',
-      tooltipBg:  isLight ? 'rgba(255, 255, 255, 0.96)' : 'rgba(15, 23, 42, 0.94)',
-      tooltipTxt: isLight ? '#0f172a' : '#f8fafc',
-      tooltipBdr: isLight ? 'rgba(15, 23, 42, 0.14)' : 'rgba(255, 255, 255, 0.14)',
+      isLight,
+      accent:     isLight ? '#2563eb' : '#3b82f6',
+      accentFill: isLight ? 'rgba(37, 99, 235, 0.12)' : 'rgba(59, 130, 246, 0.16)',
+      slate:      isLight ? '#94a3b8' : '#475569',
+      text:       isLight ? '#4b5563' : '#9ca3af',
+      grid:       isLight ? 'rgba(15, 23, 42, 0.06)' : 'rgba(255, 255, 255, 0.06)',
+      tooltipBg:  isLight ? '#ffffff' : '#181b20',
+      tooltipTxt: isLight ? '#111827' : '#f3f4f6',
+      tooltipBdr: isLight ? 'rgba(15, 23, 42, 0.12)' : 'rgba(255, 255, 255, 0.12)',
     };
   }
 
   function applyChartDefaults() {
-    const c = getChartColors();
-    Chart.defaults.color = c.text;
-    Chart.defaults.borderColor = c.grid;
-    Chart.defaults.font.family = 'inherit';
-    return c;
+    const p = getThemePalette();
+    if (window.Chart) {
+      Chart.defaults.color = p.text;
+      Chart.defaults.borderColor = p.grid;
+      Chart.defaults.font.family = 'inherit';
+    }
+    return p;
   }
 
-  function getLegendPosition() {
-    return window.innerWidth < 576 ? 'bottom' : 'right';
-  }
-
-  function refreshAllChartsTheme() {
-    const c = applyChartDefaults();
+  function refreshChartsTheme() {
+    const p = applyChartDefaults();
+    if (charts.views) {
+      charts.views.data.datasets[0].borderColor = p.accent;
+      charts.views.data.datasets[0].backgroundColor = p.accentFill;
+    }
+    if (charts.scrape) {
+      charts.scrape.data.datasets[0].backgroundColor = p.accent;
+      charts.scrape.data.datasets[1].backgroundColor = p.slate;
+    }
     Object.values(charts).forEach(ch => {
       if (!ch) return;
       if (ch.options.scales) {
-        Object.values(ch.options.scales).forEach(scale => {
-          if (scale.ticks) scale.ticks.color = c.text;
-          if (scale.grid && scale.grid.display !== false) scale.grid.color = c.grid;
+        Object.values(ch.options.scales).forEach(sc => {
+          if (sc.ticks) sc.ticks.color = p.text;
+          if (sc.grid && sc.grid.display !== false) sc.grid.color = p.grid;
         });
       }
       if (ch.options.plugins?.legend?.labels) {
-        ch.options.plugins.legend.labels.color = c.text;
+        ch.options.plugins.legend.labels.color = p.text;
       }
       if (ch.options.plugins?.tooltip) {
-        ch.options.plugins.tooltip.backgroundColor = c.tooltipBg;
-        ch.options.plugins.tooltip.titleColor = c.tooltipTxt;
-        ch.options.plugins.tooltip.bodyColor = c.tooltipTxt;
-        ch.options.plugins.tooltip.borderColor = c.tooltipBdr;
-        ch.options.plugins.tooltip.borderWidth = 1;
+        ch.options.plugins.tooltip.backgroundColor = p.tooltipBg;
+        ch.options.plugins.tooltip.titleColor = p.tooltipTxt;
+        ch.options.plugins.tooltip.bodyColor = p.tooltipTxt;
+        ch.options.plugins.tooltip.borderColor = p.tooltipBdr;
       }
       ch.update('none');
     });
   }
 
-  const c0 = applyChartDefaults();
+  const p0 = applyChartDefaults();
 
-  const pinkGrad = (ctx) => {
-    const g = ctx.createLinearGradient(0, 0, 0, 250);
-    g.addColorStop(0, 'rgba(236,72,153,.48)');
-    g.addColorStop(1, 'rgba(236,72,153,0)');
-    return g;
-  };
-
-  fetch('/api/stats/views-daily')
-    .then(r => r.json())
+  // 14-day Views Line Chart
+  fetch('/api/stats/views-daily', { credentials: 'same-origin' })
+    .then(r => r.ok ? r.json() : null)
     .then(d => {
+      if (!d || !window.Chart) return;
       charts.views = new Chart(document.getElementById('chartViews'), {
         type: 'line',
         data: {
           labels: d.labels || [],
           datasets: [{
-            label: 'Views',
+            label: 'ยอดวิว',
             data: d.values || [],
             fill: true,
-            borderColor: '#ec4899',
-            backgroundColor: (ctx) => pinkGrad(ctx.chart.ctx),
-            tension: 0.4,
+            borderColor: p0.accent,
+            backgroundColor: p0.accentFill,
+            tension: 0.32,
             pointRadius: 0,
-            pointHoverRadius: 5,
-            borderWidth: 2.5
+            pointHoverRadius: 4,
+            borderWidth: 2
           }]
         },
         options: {
@@ -287,109 +306,102 @@
             tooltip: {
               mode: 'index',
               intersect: false,
-              backgroundColor: c0.tooltipBg,
-              titleColor: c0.tooltipTxt,
-              bodyColor: c0.tooltipTxt,
-              borderColor: c0.tooltipBdr,
-              borderWidth: 1
+              backgroundColor: p0.tooltipBg,
+              titleColor: p0.tooltipTxt,
+              bodyColor: p0.tooltipTxt,
+              borderColor: p0.tooltipBdr,
+              borderWidth: 1,
+              padding: 10
             }
           },
           scales: {
-            y: { beginAtZero: true, ticks: { color: c0.text, maxTicksLimit: 5 }, grid: { color: c0.grid } },
-            x: { ticks: { color: c0.text, maxRotation: 0, autoSkip: true, maxTicksLimit: 7 }, grid: { display: false } }
+            y: { beginAtZero: true, ticks: { color: p0.text, maxTicksLimit: 5 }, grid: { color: p0.grid } },
+            x: { ticks: { color: p0.text, maxRotation: 0, autoSkip: true, maxTicksLimit: 7 }, grid: { display: false } }
           }
         }
       });
     }).catch(() => {});
 
-  fetch('/api/stats/top-genres')
-    .then(r => r.json())
+  // Scrape History Stacked Bar Chart
+  fetch('/api/stats/scrape-history', { credentials: 'same-origin' })
+    .then(r => r.ok ? r.json() : null)
     .then(d => {
-      charts.genres = new Chart(document.getElementById('chartGenres'), {
-        type: 'doughnut',
-        data: {
-          labels: d.labels || [],
-          datasets: [{ data: d.values || [], backgroundColor: palette, borderWidth: 0, hoverOffset: 8 }]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          cutout: '62%',
-          plugins: {
-            legend: {
-              position: getLegendPosition(),
-              labels: { color: c0.text, boxWidth: 10, padding: 8, font: { size: 11 } }
-            },
-            tooltip: {
-              backgroundColor: c0.tooltipBg,
-              titleColor: c0.tooltipTxt,
-              bodyColor: c0.tooltipTxt,
-              borderColor: c0.tooltipBdr,
-              borderWidth: 1
-            }
-          }
-        }
-      });
-    }).catch(() => {});
-
-  fetch('/api/stats/scrape-history')
-    .then(r => r.json())
-    .then(d => {
+      if (!d || !window.Chart) return;
       charts.scrape = new Chart(document.getElementById('chartScrape'), {
         type: 'bar',
         data: {
           labels: d.labels || [],
           datasets: [
-            { label: 'เพิ่ม', data: d.added || [], backgroundColor: '#ec4899', borderRadius: 6 },
-            { label: 'อัปเดต', data: d.updated || [], backgroundColor: '#a855f7', borderRadius: 6 }
+            { label: 'เพิ่มใหม่', data: d.added || [], backgroundColor: p0.accent, borderRadius: 4 },
+            { label: 'อัปเดต', data: d.updated || [], backgroundColor: p0.slate, borderRadius: 4 }
           ]
         },
         options: {
           responsive: true,
           maintainAspectRatio: false,
           plugins: {
-            legend: { position: 'top', labels: { color: c0.text, boxWidth: 10 } },
+            legend: { position: 'top', align: 'end', labels: { color: p0.text, boxWidth: 10, font: { size: 11 } } },
             tooltip: {
-              backgroundColor: c0.tooltipBg,
-              titleColor: c0.tooltipTxt,
-              bodyColor: c0.tooltipTxt,
-              borderColor: c0.tooltipBdr,
-              borderWidth: 1
+              backgroundColor: p0.tooltipBg,
+              titleColor: p0.tooltipTxt,
+              bodyColor: p0.tooltipTxt,
+              borderColor: p0.tooltipBdr,
+              borderWidth: 1,
+              padding: 10
             }
           },
           scales: {
-            x: { stacked: true, ticks: { color: c0.text, maxRotation: 0, autoSkip: true, maxTicksLimit: 8 }, grid: { display: false } },
-            y: { stacked: true, beginAtZero: true, ticks: { color: c0.text, maxTicksLimit: 5 }, grid: { color: c0.grid } }
+            x: { stacked: true, ticks: { color: p0.text, maxRotation: 0, autoSkip: true, maxTicksLimit: 6 }, grid: { display: false } },
+            y: { stacked: true, beginAtZero: true, ticks: { color: p0.text, maxTicksLimit: 5 }, grid: { color: p0.grid } }
           }
         }
       });
     }).catch(() => {});
 
-  // Live theme reactivity via MutationObserver (works for both desktop #themeToggle and mobile [data-theme-toggle])
-  const themeObserver = new MutationObserver((muts) => {
+  // Compact Top Genres List
+  fetch('/api/stats/top-genres', { credentials: 'same-origin' })
+    .then(r => r.ok ? r.json() : null)
+    .then(d => {
+      const wrap = document.getElementById('topGenresList');
+      if (!wrap) return;
+      const labels = (d && d.labels) || [];
+      const values = (d && d.values) || [];
+      if (!labels.length) {
+        wrap.innerHTML = '<div class="small text-muted py-3 text-center">ยังไม่มีข้อมูลหมวดหมู่</div>';
+        return;
+      }
+      const maxVal = Math.max(...values, 1);
+      const top = labels.slice(0, 7);
+      wrap.innerHTML = '';
+      top.forEach((name, idx) => {
+        const val = values[idx] || 0;
+        const pct = Math.max(4, Math.round((val / maxVal) * 100));
+        const row = document.createElement('div');
+        row.innerHTML = `
+          <div class="d-flex align-items-center justify-content-between small mb-1 gap-2">
+            <span class="text-truncate fw-medium"></span>
+            <span class="text-muted admin-num flex-shrink-0"></span>
+          </div>
+          <div class="admin-bar-track"><div class="admin-bar-fill" style="width:${pct}%"></div></div>
+        `;
+        row.querySelector('.text-truncate').textContent = name;
+        row.querySelector('.admin-num').textContent = Number(val).toLocaleString();
+        wrap.appendChild(row);
+      });
+    }).catch(() => {
+      const wrap = document.getElementById('topGenresList');
+      if (wrap) wrap.innerHTML = '<div class="small text-muted py-3 text-center">ไม่สามารถโหลดข้อมูลได้</div>';
+    });
+
+  // Live Dark/Light Theme Sync
+  new MutationObserver((muts) => {
     for (const m of muts) {
       if (m.attributeName === 'data-bs-theme') {
-        refreshAllChartsTheme();
+        refreshChartsTheme();
         break;
       }
     }
-  });
-  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-bs-theme'] });
-
-  // Responsive doughnut legend position on resize/fold
-  let resizeTimer = null;
-  window.addEventListener('resize', () => {
-    clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(() => {
-      if (charts.genres) {
-        const pos = getLegendPosition();
-        if (charts.genres.options.plugins.legend.position !== pos) {
-          charts.genres.options.plugins.legend.position = pos;
-          charts.genres.update('none');
-        }
-      }
-    }, 150);
-  }, { passive: true });
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-bs-theme'] });
 })();
 </script>
 {% endblock %}

@@ -4,177 +4,183 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="csrf-token" content="{{ csrf_token() }}">
-<meta name="theme-color" content="#07090f">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0b0c0e">
 <title>{% block title %}DoujinHub{% endblock %}</title>
+<script>
+(function(){
+  try {
+    var t = localStorage.getItem("theme");
+    if (t !== "light" && t !== "dark") t = "dark";
+    document.documentElement.setAttribute("data-bs-theme", t);
+    var m = document.querySelector('meta[name="theme-color"]');
+    if (m) m.setAttribute("content", t === "light" ? "#fafafa" : "#0b0c0e");
+  } catch (e) {}
+})();
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📚</text></svg>">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233b82f6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='8' height='16' rx='1.5'/%3E%3Crect x='13' y='4' width='8' height='16' rx='1.5'/%3E%3C/svg%3E">
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
 <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 {% block head %}{% endblock %}
 </head>
-<body class="{% if current_user.is_authenticated %}has-tabbar{% endif %}">
 {% set ep = request.endpoint or '' %}
-{% set cur_sort = request.args.get('sort', 'new') %}
+{% set is_auth_page = ep in ('auth.login', 'auth.register') %}
+{% set is_admin_page = ep.startswith('admin.') %}
+{% set show_tabbar = current_user.is_authenticated and not is_auth_page and not is_admin_page %}
+<body class="{% if is_auth_page %}is-auth-page{% endif %}{% if show_tabbar %} has-tabbar{% endif %}">
 
-<nav class="navbar navbar-expand-lg sticky-top app-navbar">
-  <div class="container px-2 px-sm-3">
-    <a class="navbar-brand" href="{{ url_for('main.index') }}">
-      <i class="bi bi-book-half"></i><span>DoujinHub</span>
-    </a>
+{% if not is_auth_page %}
+<header class="site-nav">
+  <div class="container-xl site-nav-inner">
+    <div class="site-nav-left">
+      <a class="site-brand" href="{{ url_for('main.index') }}">
+        <span class="site-brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="8" height="16" rx="1.5"></rect>
+            <rect x="13" y="4" width="8" height="16" rx="1.5"></rect>
+          </svg>
+        </span>
+        <span>DoujinHub</span>
+      </a>
 
-    {% if current_user.is_authenticated %}
-      {# Quick mobile controls (search + theme + logout + menu) #}
-      <div class="d-flex align-items-center gap-1 gap-sm-2 d-lg-none">
-        <button type="button" data-quick-search class="btn btn-glass btn-icon-circle" title="ค้นหาด่วน (⌘K)" aria-label="ค้นหาด่วน">
-          <i class="bi bi-search"></i>
-        </button>
-        <button type="button" data-theme-toggle class="btn btn-glass btn-icon-circle" title="สลับโหมด" aria-label="สลับโหมด">
-          <i class="bi bi-moon-stars-fill"></i>
-        </button>
-        <a class="btn btn-glass btn-icon-circle" href="{{ url_for('auth.logout') }}" title="ออกจากระบบ" aria-label="ออกจากระบบ">
-          <i class="bi bi-box-arrow-right"></i>
-        </a>
-        <button class="btn btn-glass btn-icon-circle" type="button" data-bs-toggle="collapse" data-bs-target="#nav" aria-label="เปิดเมนู">
-          <i class="bi bi-list fs-5"></i>
-        </button>
-      </div>
-
-      <div class="collapse navbar-collapse" id="nav">
-        <ul class="navbar-nav me-auto gap-1 mt-2 mt-lg-0">
-          <li class="nav-item">
-            <a class="nav-link {% if ep == 'main.index' and cur_sort != 'popular' %}active{% endif %}" href="{{ url_for('main.index') }}">
-              <i class="bi bi-house-door me-1"></i>หน้าหลัก
-            </a>
+      {% if current_user.is_authenticated %}
+      <nav aria-label="เมนูหลัก" class="d-none d-md-flex">
+        <ul class="site-nav-links">
+          <li>
+            <a class="site-nav-link {% if ep == 'main.index' %}active{% endif %}" href="{{ url_for('main.index') }}">หน้าหลัก</a>
           </li>
-          <li class="nav-item">
-            <a class="nav-link {% if ep == 'main.favorites' %}active{% endif %}" href="{{ url_for('main.favorites') }}">
-              <i class="bi bi-heart me-1"></i>รายการโปรด
-            </a>
+          <li>
+            <a class="site-nav-link {% if ep == 'main.favorites' %}active{% endif %}" href="{{ url_for('main.favorites') }}">รายการโปรด</a>
           </li>
-          <li class="nav-item">
-            <a class="nav-link {% if ep == 'main.history' %}active{% endif %}" href="{{ url_for('main.history') }}">
-              <i class="bi bi-clock-history me-1"></i>ประวัติ
-            </a>
+          <li>
+            <a class="site-nav-link {% if ep == 'main.history' %}active{% endif %}" href="{{ url_for('main.history') }}">ประวัติ</a>
           </li>
-          <li class="nav-item">
-            <a class="nav-link {% if ep in ('main.all_genres', 'main.genre') %}active{% endif %}" href="{{ url_for('main.all_genres') }}">
-              <i class="bi bi-tags me-1"></i>หมวดหมู่
-            </a>
+          <li>
+            <a class="site-nav-link {% if ep in ('main.all_genres', 'main.genre') %}active{% endif %}" href="{{ url_for('main.all_genres') }}">หมวดหมู่</a>
           </li>
         </ul>
+      </nav>
+      {% endif %}
+    </div>
 
-        <div class="d-flex flex-column flex-lg-row align-items-stretch align-items-lg-center gap-2 mt-2 mt-lg-0 pb-2 pb-lg-0 flex-lg-nowrap">
-          <button type="button" data-quick-search class="nav-quick-search-btn" aria-label="ค้นหาด่วน">
-            <span class="d-inline-flex align-items-center gap-2 text-truncate">
-              <i class="bi bi-search text-pink"></i>
-              <span>ค้นหาเรื่อง, ศิลปิน...</span>
-            </span>
-            <kbd class="quick-search-kbd d-none d-lg-inline-flex">⌘K</kbd>
+    <div class="site-nav-right">
+      {% if current_user.is_authenticated %}
+        <button type="button" data-quick-search class="nav-search-trigger" aria-label="ค้นหา (⌘K)">
+          <span class="d-inline-flex align-items-center gap-2">
+            <i class="bi bi-search"></i>
+            <span class="d-none d-lg-inline">ค้นหา...</span>
+          </span>
+          <kbd class="d-none d-lg-inline">⌘K</kbd>
+        </button>
+
+        <button id="themeToggle" type="button" data-theme-toggle class="nav-icon-btn" title="สลับโหมดสี" aria-label="สลับโหมดสี">
+          <i class="bi bi-moon"></i>
+        </button>
+
+        {% if current_user.is_admin %}
+          <a class="nav-admin-link {% if is_admin_page %}active{% endif %}" href="{{ url_for('admin.dashboard') }}">
+            <i class="bi bi-sliders2"></i>
+            <span>Admin</span>
+          </a>
+        {% endif %}
+
+        <div class="dropdown">
+          <button type="button"
+                  class="nav-account-btn"
+                  data-bs-toggle="dropdown"
+                  aria-expanded="false"
+                  aria-label="บัญชีผู้ใช้">
+            <span class="nav-avatar" aria-hidden="true">{{ (current_user.username[:1] if current_user.username else 'U')|upper }}</span>
+            <span class="d-none d-lg-inline text-truncate" style="max-width:110px">{{ current_user.username }}</span>
+            <i class="bi bi-chevron-down d-none d-lg-inline" style="font-size:.68rem;color:var(--text-3)"></i>
           </button>
-
-          <button id="themeToggle" type="button" data-theme-toggle
-                  class="btn btn-glass btn-icon-circle d-none d-lg-inline-flex flex-shrink-0"
-                  title="สลับโหมด" aria-label="สลับโหมด">
-            <i class="bi bi-moon-stars-fill"></i>
-          </button>
-
-          <div class="d-flex align-items-center gap-2 flex-wrap flex-lg-nowrap flex-shrink-0">
-            <span class="user-pill d-inline-flex d-lg-none d-xxl-inline-flex">
-              <i class="bi bi-person-circle text-pink"></i>
-              <span>{{ current_user.username }}</span>
-            </span>
+          <div class="dropdown-menu dropdown-menu-end nav-account-menu">
+            <div class="nav-account-header">
+              <div class="nav-account-name text-truncate">{{ current_user.username }}</div>
+              <div class="nav-account-role">{{ 'ผู้ดูแลระบบ' if current_user.is_admin else 'สมาชิก' }}</div>
+            </div>
+            <a class="dropdown-item" href="{{ url_for('main.favorites') }}">
+              <i class="bi bi-heart"></i><span>รายการโปรด</span>
+            </a>
+            <a class="dropdown-item" href="{{ url_for('main.history') }}">
+              <i class="bi bi-clock-history"></i><span>ประวัติการอ่าน</span>
+            </a>
             {% if current_user.is_admin %}
-              <a class="btn btn-sm btn-pink rounded-pill px-3 text-nowrap flex-shrink-0" href="{{ url_for('admin.dashboard') }}">
-                <i class="bi bi-speedometer2 me-1"></i>Admin
-              </a>
+            <a class="dropdown-item" href="{{ url_for('admin.dashboard') }}">
+              <i class="bi bi-sliders2"></i><span>จัดการระบบ</span>
+            </a>
             {% endif %}
-            <a class="btn btn-glass btn-icon-circle d-none d-lg-inline-flex flex-shrink-0" href="{{ url_for('auth.logout') }}" title="ออกจากระบบ" aria-label="ออกจากระบบ">
-              <i class="bi bi-box-arrow-right"></i>
+            <div class="dropdown-divider my-1" style="border-color:var(--border)"></div>
+            <a class="dropdown-item text-danger" href="{{ url_for('auth.logout') }}">
+              <i class="bi bi-box-arrow-right"></i><span>ออกจากระบบ</span>
             </a>
           </div>
         </div>
-      </div>
-    {% else %}
-      {# Minimal uncluttered header when logged out #}
-      <div class="d-flex align-items-center gap-2">
-        <button id="themeToggle" type="button" data-theme-toggle
-                class="btn btn-glass btn-icon-circle"
-                title="สลับโหมด" aria-label="สลับโหมด">
-          <i class="bi bi-moon-stars-fill"></i>
+      {% else %}
+        <button id="themeToggle" type="button" data-theme-toggle class="nav-icon-btn" title="สลับโหมดสี" aria-label="สลับโหมดสี">
+          <i class="bi bi-moon"></i>
         </button>
-        {% if ep not in ('auth.login', 'auth.register') %}
-          <a class="btn btn-sm btn-pink rounded-pill px-3" href="{{ url_for('auth.login') }}">
-            <i class="bi bi-box-arrow-in-right me-1"></i>เข้าสู่ระบบ
-          </a>
-        {% endif %}
-      </div>
-    {% endif %}
+        <a class="btn-accent btn-sm" href="{{ url_for('auth.login') }}">เข้าสู่ระบบ</a>
+      {% endif %}
+    </div>
   </div>
-</nav>
+</header>
 
-<main class="container app-main-container py-2 py-md-4 px-2 px-sm-3">
+{% block subnav %}{% endblock %}
+{% endif %}
+
+<main class="{% if is_auth_page %}auth-shell{% else %}container-xl app-main py-3 py-md-4{% endif %}">
   {% with msgs = get_flashed_messages(with_categories=true) %}
     {% for cat, msg in msgs %}
-      <div class="alert alert-{{ cat }} alert-dismissible fade show" role="alert">
+      <div class="alert alert-{{ cat }} alert-dismissible fade show {% if is_auth_page %}w-100 {% endif %}mb-3"{% if is_auth_page %} style="max-width:380px"{% endif %} role="alert">
         {{ msg }}
-        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="ปิด"></button>
       </div>
     {% endfor %}
   {% endwith %}
   {% block content %}{% endblock %}
 </main>
 
+{% if not is_auth_page %}
 <footer class="site-footer">
-  <div class="container px-2 px-sm-3">
-    <div class="footer-brand mb-1">📚 DoujinHub</div>
-    <div>ระบบอ่านโดจินออนไลน์ · Powered by Flask ·
-      Source: <a href="https://miku-doujin.com" target="_blank" rel="noopener">miku-doujin.com</a>
-    </div>
+  <div class="container-xl d-flex flex-wrap align-items-center justify-content-between gap-2">
+    <span class="fw-medium" style="color:var(--text-2)">DoujinHub</span>
+    <span>
+      Private Reading Archive · Source:
+      <a href="https://miku-doujin.com" target="_blank" rel="noopener">miku-doujin.com</a>
+    </span>
   </div>
 </footer>
+{% endif %}
 
-{% if current_user.is_authenticated %}
-{# ── Floating iOS Liquid Glass Bottom Tab Bar (Mobile & Fold) ── #}
-<nav class="ios-tabbar" aria-label="เมนูหลัก">
-  <a class="ios-tab-item {% if ep == 'main.index' %}active{% endif %}"
-     href="{{ url_for('main.index') }}">
+{% if show_tabbar %}
+<nav class="mobile-tabbar" aria-label="เมนูล่าง">
+  <a class="mobile-tab-item {% if ep == 'main.index' %}active{% endif %}" href="{{ url_for('main.index') }}">
     <i class="bi bi-house-door{% if ep == 'main.index' %}-fill{% endif %}"></i>
     <span>หน้าหลัก</span>
   </a>
-  <a class="ios-tab-item {% if ep == 'main.favorites' %}active{% endif %}"
-     href="{{ url_for('main.favorites') }}">
+  <a class="mobile-tab-item {% if ep == 'main.favorites' %}active{% endif %}" href="{{ url_for('main.favorites') }}">
     <i class="bi bi-heart{% if ep == 'main.favorites' %}-fill{% endif %}"></i>
     <span>โปรด</span>
   </a>
-  <a class="ios-tab-item {% if ep == 'main.history' %}active{% endif %}"
-     href="{{ url_for('main.history') }}">
+  <a class="mobile-tab-item {% if ep == 'main.history' %}active{% endif %}" href="{{ url_for('main.history') }}">
     <i class="bi bi-clock-history"></i>
     <span>ประวัติ</span>
   </a>
-  <a class="ios-tab-item {% if ep in ('main.all_genres', 'main.genre') %}active{% endif %}"
-     href="{{ url_for('main.all_genres') }}">
+  <a class="mobile-tab-item {% if ep in ('main.all_genres', 'main.genre') %}active{% endif %}" href="{{ url_for('main.all_genres') }}">
     <i class="bi bi-tags{% if ep in ('main.all_genres', 'main.genre') %}-fill{% endif %}"></i>
     <span>หมวดหมู่</span>
   </a>
-  {% if current_user.is_admin %}
-    <a class="ios-tab-item {% if ep.startswith('admin.') %}active{% endif %}"
-       href="{{ url_for('admin.dashboard') }}">
-      <i class="bi bi-speedometer2"></i>
-      <span>Admin</span>
-    </a>
-  {% else %}
-    <button type="button" data-quick-search class="ios-tab-item ios-tab-btn {% if ep == 'main.search' %}active{% endif %}">
-      <i class="bi bi-search"></i>
-      <span>ค้นหา</span>
-    </button>
-  {% endif %}
+  <button type="button" data-quick-search class="mobile-tab-item {% if ep == 'main.search' %}active{% endif %}">
+    <i class="bi bi-search"></i>
+    <span>ค้นหา</span>
+  </button>
 </nav>
+{% endif %}
 
-{# ── iOS Spotlight Liquid Glass Quick Search Modal (⌘K / /) ── #}
+{% if current_user.is_authenticated %}
 <div id="quickSearchOverlay" class="quick-search-overlay" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-label="ค้นหาด่วน">
   <div class="quick-search-backdrop" data-quick-search-close></div>
   <div class="quick-search-dialog">
@@ -188,36 +194,34 @@
              spellcheck="false"
              placeholder="ค้นหาชื่อเรื่อง, ศิลปิน หรือซีรีส์..."
              aria-label="ค้นหาโดจิน">
-      <span id="quickSearchSpinner" class="spinner-border spinner-border-sm text-pink" role="status" hidden></span>
-      <button type="button" class="quick-search-close" data-quick-search-close aria-label="ปิด">
-        <kbd>ESC</kbd>
-      </button>
+      <span id="quickSearchSpinner" class="spinner-border spinner-border-sm" style="color:var(--accent)" role="status" hidden></span>
+      <button type="button" class="quick-search-close" data-quick-search-close aria-label="ปิด">ESC</button>
     </form>
     <div id="quickSearchResults" class="quick-search-results">
       <div class="quick-search-hint">
-        <i class="bi bi-stars text-pink me-1"></i>พิมพ์เพื่อค้นหาทันที หรือกด <kbd>Enter</kbd> เพื่อดูผลลัพธ์ทั้งหมด
+        พิมพ์เพื่อค้นหาทันที หรือกด <kbd>Enter</kbd> เพื่อดูผลลัพธ์ทั้งหมด
       </div>
     </div>
     <div class="quick-search-footer">
-      <div class="d-flex align-items-center gap-3 small text-muted">
+      <div class="d-flex align-items-center gap-3">
         <span><kbd>↑</kbd><kbd>↓</kbd> เลือก</span>
         <span><kbd>Enter</kbd> เปิด</span>
       </div>
       <a id="quickSearchAllLink" href="{{ url_for('main.search') }}" class="quick-search-all-link">
-        ค้นหาขั้นสูง <i class="bi bi-arrow-right-short"></i>
+        ดูทั้งหมด <i class="bi bi-arrow-right-short"></i>
       </a>
     </div>
   </div>
 </div>
 {% endif %}
 
-{# ── Floating iOS Toast Container ── #}
 <div id="toastContainer" class="toast-stack" aria-live="polite" aria-atomic="true"></div>
 
-{# ── Floating Scroll to Top ── #}
+{% if not is_auth_page %}
 <button id="scrollTopBtn" class="scroll-top-btn" type="button" aria-label="กลับด้านบน" title="กลับด้านบน">
   <i class="bi bi-chevron-up"></i>
 </button>
+{% endif %}
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>

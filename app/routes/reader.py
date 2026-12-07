@@ -12,7 +12,9 @@ bp = Blueprint("reader", __name__)
 @bp.route("/<slug>")
 @bp.route("/<slug>/<int:page_num>")
 def read(slug, page_num=1):
-    manga = Manga.query.filter_by(slug=slug, is_published=True).first_or_404()
+    manga = Manga.query.filter_by(slug=slug).first_or_404()
+    if not manga.is_published and not (current_user.is_authenticated and current_user.is_admin):
+        abort(404)
     pages = (
         Page.query.filter_by(manga_id=manga.id)
         .order_by(Page.page_number.asc())

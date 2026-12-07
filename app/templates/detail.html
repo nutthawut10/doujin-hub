@@ -4,69 +4,74 @@
 {% block content %}
 
 <div class="detail-layout">
-
-  {# ── Cover column ── #}
-  <div>
-    <div class="cover-big">
+  <div class="detail-cover-col">
+    <div class="detail-cover-frame">
       <img loading="eager" decoding="async" referrerpolicy="no-referrer"
            src="{{ manga.cover_url or url_for('static', filename='img/placeholder.svg') }}"
            alt="{{ manga.title }}">
-      <div class="detail-cta-group mt-2 mt-md-3">
-        {% if last_page and last_page > 1 %}
-          <a class="btn btn-pink detail-read-btn rounded-pill flex-grow-1 d-flex align-items-center justify-content-center gap-2"
-             href="{{ url_for('reader.read', slug=manga.slug, page_num=last_page) }}">
-            <i class="bi bi-play-circle-fill"></i> อ่านต่อหน้า {{ last_page }}
-          </a>
-        {% else %}
-          <a class="btn btn-pink detail-read-btn rounded-pill flex-grow-1 d-flex align-items-center justify-content-center gap-2"
-             href="{{ url_for('reader.read', slug=manga.slug) }}">
-            <i class="bi bi-book-open-fill"></i> เริ่มอ่าน
-          </a>
-        {% endif %}
+    </div>
 
-        {% if current_user.is_authenticated %}
-          <button type="button"
-                  class="btn btn-glass detail-fav-btn rounded-pill{% if is_favorited %} is-favorited{% endif %}"
-                  data-fav-id="{{ manga.id }}"
-                  aria-pressed="{{ 'true' if is_favorited else 'false' }}"
-                  aria-label="{{ 'นำออกจากรายการโปรด' if is_favorited else 'เพิ่มในรายการโปรด' }}"
-                  title="{{ 'นำออกจากรายการโปรด' if is_favorited else 'เพิ่มในรายการโปรด' }}">
-            <i class="bi bi-heart{% if is_favorited %}-fill{% endif %}"></i>
-          </button>
-        {% endif %}
-      </div>
+    <div class="d-flex gap-2 mt-3">
       {% if last_page and last_page > 1 %}
-        <a class="btn btn-glass btn-sm w-100 mt-2 rounded-pill d-flex align-items-center justify-content-center gap-1"
-           href="{{ url_for('reader.read', slug=manga.slug, page_num=1) }}">
-          <i class="bi bi-arrow-counterclockwise"></i> เริ่มอ่านตั้งแต่หน้า 1
+        <a class="btn-accent flex-grow-1"
+           href="{{ url_for('reader.read', slug=manga.slug, page_num=last_page) }}">
+          <i class="bi bi-play-fill"></i> อ่านต่อหน้า {{ last_page }}
+        </a>
+      {% else %}
+        <a class="btn-accent flex-grow-1"
+           href="{{ url_for('reader.read', slug=manga.slug) }}">
+          <i class="bi bi-book"></i> เริ่มอ่าน
         </a>
       {% endif %}
+
+      {% if current_user.is_authenticated %}
+        <button type="button"
+                class="btn-subtle detail-fav-btn{% if is_favorited %} is-favorited{% endif %}"
+                style="width:40px;padding:0"
+                data-fav-id="{{ manga.id }}"
+                aria-pressed="{{ 'true' if is_favorited else 'false' }}"
+                aria-label="{{ 'นำออกจากรายการโปรด' if is_favorited else 'เพิ่มในรายการโปรด' }}"
+                title="{{ 'นำออกจากรายการโปรด' if is_favorited else 'เพิ่มในรายการโปรด' }}">
+          <i class="bi bi-heart{% if is_favorited %}-fill{% endif %}"></i>
+        </button>
+      {% endif %}
     </div>
+
+    {% if last_page and last_page > 1 %}
+      <a class="btn-subtle btn-sm w-100 mt-2"
+         href="{{ url_for('reader.read', slug=manga.slug, page_num=1) }}">
+        <i class="bi bi-arrow-counterclockwise"></i> เริ่มอ่านตั้งแต่หน้า 1
+      </a>
+    {% endif %}
   </div>
 
-  {# ── Info column ── #}
   <div style="min-width:0">
+    <h1 class="detail-title">{{ manga.title }}</h1>
 
-    <h1 class="detail-title fw-bold mb-2 mb-md-3">{{ manga.title }}</h1>
-
-    {# Stat pills #}
-    <div class="d-flex flex-wrap gap-1 gap-md-2 mb-3 mb-md-4">
-      <span class="stat-pill"><i class="bi bi-images text-pink"></i> {{ manga.page_count or 0 }} หน้า</span>
-      <span class="stat-pill"><i class="bi bi-eye"></i> {{ manga.views or 0 }} วิว</span>
+    <div class="detail-stats">
+      <span class="badge-soft-muted tabular-nums">
+        <i class="bi bi-images"></i> {{ manga.page_count or 0 }} หน้า
+      </span>
+      <span class="badge-soft-muted tabular-nums">
+        <i class="bi bi-eye"></i> {{ manga.views or 0 }} วิว
+      </span>
       {% if manga.posted_at %}
-        <span class="stat-pill"><i class="bi bi-calendar3"></i> {{ manga.posted_at.strftime('%d %b %Y') }}</span>
+        <span class="badge-soft-muted tabular-nums">
+          <i class="bi bi-calendar3"></i> {{ manga.posted_at.strftime('%d %b %Y') }}
+        </span>
       {% endif %}
       {% if last_page %}
-        <span class="stat-pill"><i class="bi bi-bookmark-check text-pink"></i> อ่านถึงหน้า {{ last_page }}</span>
+        <span class="badge-soft tabular-nums">
+          <i class="bi bi-bookmark-check"></i> อ่านถึงหน้า {{ last_page }}
+        </span>
       {% endif %}
     </div>
 
-    {# Meta block #}
-    <div class="meta-block mb-3 mb-md-4">
+    <div class="meta-list">
       {% if manga.artist %}
         {% set artist_slug = (manga.tags|selectattr('type','equalto','artist')|map(attribute='slug')|list|first) %}
         <div class="meta-row">
-          <span class="meta-label"><i class="bi bi-person me-1"></i>ศิลปิน</span>
+          <span class="meta-label">ศิลปิน</span>
           <span class="meta-value">
             {% if artist_slug %}
               <a href="{{ url_for('main.artist', slug=artist_slug) }}">{{ manga.artist }}</a>
@@ -76,7 +81,7 @@
       {% endif %}
       {% if manga.parody %}
         <div class="meta-row">
-          <span class="meta-label"><i class="bi bi-collection me-1"></i>Series</span>
+          <span class="meta-label">ซีรีส์</span>
           <span class="meta-value">
             {% if manga.series %}
               <a href="{{ url_for('main.series', slug=manga.series.slug) }}">{{ manga.parody }}</a>
@@ -87,18 +92,18 @@
       {% set genres = manga.tags|selectattr('type','equalto','genre')|list %}
       {% if genres %}
         <div class="meta-row">
-          <span class="meta-label"><i class="bi bi-tags me-1"></i>หมวดหมู่</span>
-          <span class="meta-value d-flex flex-wrap gap-1 gap-md-2">
+          <span class="meta-label">หมวดหมู่</span>
+          <span class="meta-value d-flex flex-wrap gap-1">
             {% for t in genres %}
-              <a class="tag-badge" href="{{ url_for('main.genre', slug=t.slug) }}">{{ t.name }}</a>
+              <a class="tag-chip" href="{{ url_for('main.genre', slug=t.slug) }}">{{ t.name }}</a>
             {% endfor %}
           </span>
         </div>
       {% endif %}
       {% if manga.source_url %}
         <div class="meta-row">
-          <span class="meta-label"><i class="bi bi-link-45deg me-1"></i>ที่มา</span>
-          <span class="meta-value" style="word-break:break-all;font-size:.78rem">
+          <span class="meta-label">ที่มา</span>
+          <span class="meta-value small" style="word-break:break-all">
             <a href="{{ manga.source_url }}" target="_blank" rel="noopener">{{ manga.source_url }}</a>
           </span>
         </div>
@@ -106,34 +111,33 @@
     </div>
 
     {% if manga.description %}
-      <div class="meta-block mb-3 mb-md-4">
-        <h6 class="section-title mb-2">เรื่องย่อ</h6>
-        <p style="color:var(--text-secondary);font-size:.88rem;line-height:1.65;margin:0">{{ manga.description }}</p>
+      <div class="surface-card mb-4">
+        <h2 class="section-heading mb-2">เรื่องย่อ</h2>
+        <p class="mb-0 small text-muted" style="line-height:1.65">{{ manga.description }}</p>
       </div>
     {% endif %}
 
-    {# Preview pages #}
     {% set pages_list = manga.pages.limit(16).all() %}
     {% if pages_list %}
-    <h6 class="section-title mb-2 mb-md-3"><i class="bi bi-grid-3x3-gap ms-1"></i> ตัวอย่างหน้า</h6>
-    <div class="preview-grid">
-      {% for p in pages_list %}
-      <a href="{{ url_for('reader.read', slug=manga.slug, page_num=p.page_number) }}"
-         class="preview-thumb" title="หน้า {{ p.page_number }}">
-        <img loading="lazy" decoding="async" referrerpolicy="no-referrer"
-             src="{{ p.image_url }}" alt="ตัวอย่างหน้า {{ p.page_number }}">
-      </a>
-      {% endfor %}
+    <div class="mb-4">
+      <h2 class="section-heading mb-2">ตัวอย่างหน้า</h2>
+      <div class="preview-grid">
+        {% for p in pages_list %}
+        <a href="{{ url_for('reader.read', slug=manga.slug, page_num=p.page_number) }}"
+           class="preview-thumb" title="หน้า {{ p.page_number }}">
+          <img loading="lazy" decoding="async" referrerpolicy="no-referrer"
+               src="{{ p.image_url }}" alt="ตัวอย่างหน้า {{ p.page_number }}">
+        </a>
+        {% endfor %}
+      </div>
     </div>
     {% endif %}
-
   </div>
 </div>
 
-{# Related #}
 {% if related %}
-<section class="mt-4 mt-md-5">
-  <h6 class="section-title mb-2 mb-md-3">เรื่องที่เกี่ยวข้อง</h6>
+<section class="mt-4 pt-4" style="border-top:1px solid var(--border)">
+  <h2 class="section-heading mb-3">เรื่องที่เกี่ยวข้อง</h2>
   <div class="manga-grid">
     {% for m in related %}{{ manga_card(m, favorite_ids|default([])) }}{% endfor %}
   </div>

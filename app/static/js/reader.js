@@ -97,10 +97,10 @@
     }
     if (hudNextBtn) {
       const isLast = pageNum >= total;
-      hudNextBtn.classList.toggle("btn-success", isLast);
-      hudNextBtn.classList.toggle("btn-pink", !isLast);
+      hudNextBtn.classList.toggle("btn-subtle", isLast);
+      hudNextBtn.classList.toggle("btn-accent", !isLast);
       hudNextBtn.innerHTML = isLast
-        ? '<i class="bi bi-check2-circle me-1"></i><span class="d-none d-sm-inline">จบเรื่อง</span>'
+        ? '<i class="bi bi-check2"></i> <span class="d-none d-sm-inline">จบเรื่อง</span>'
         : '<span class="d-none d-sm-inline">ถัดไป</span> <i class="bi bi-chevron-right"></i>';
     }
   }

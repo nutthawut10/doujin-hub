@@ -47,6 +47,13 @@ def ensure_indexes():
         ("manga", "ix_manga_pub_views", "CREATE INDEX ix_manga_pub_views ON manga (is_published, views)"),
         ("tags", "ix_tags_type", "CREATE INDEX ix_tags_type ON tags (type)"),
         ("scrape_logs", "ix_scrape_logs_started_at", "CREATE INDEX ix_scrape_logs_started_at ON scrape_logs (started_at)"),
+        ("favorites", "ix_favorites_user_id", "CREATE INDEX ix_favorites_user_id ON favorites (user_id)"),
+        ("favorites", "ix_favorites_manga_id", "CREATE INDEX ix_favorites_manga_id ON favorites (manga_id)"),
+        ("favorites", "ix_favorite_user_created", "CREATE INDEX ix_favorite_user_created ON favorites (user_id, created_at)"),
+        ("reading_history", "ix_reading_history_user_id", "CREATE INDEX ix_reading_history_user_id ON reading_history (user_id)"),
+        ("reading_history", "ix_reading_history_manga_id", "CREATE INDEX ix_reading_history_manga_id ON reading_history (manga_id)"),
+        ("reading_history", "ix_reading_history_updated_at", "CREATE INDEX ix_reading_history_updated_at ON reading_history (updated_at)"),
+        ("reading_history", "ix_history_user_updated", "CREATE INDEX ix_history_user_updated ON reading_history (user_id, updated_at)"),
     ]
     for table, idx_name, ddl in desired:
         try:

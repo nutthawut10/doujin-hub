@@ -1,4 +1,179 @@
 {% extends "base.html" %}
+{% block head %}
+<style>
+  /* ── Admin Console Scoped SS Polish (Dark & Light, Mobile & Fold 7) ── */
+  :root {
+    --admin-nav-h: 60px;
+  }
+
+  /* Prevent base.html fadeUp transform from creating a containing block over fixed drawer */
+  body:has(.admin-shell) main > .admin-shell {
+    animation: none !important;
+    transform: none !important;
+  }
+
+  /* Hide mobile floating tabbar & bottom padding on admin pages */
+  body:has(.admin-shell) .ios-tabbar {
+    display: none !important;
+  }
+  body:has(.admin-shell).has-tabbar {
+    padding-bottom: 0 !important;
+  }
+  body:has(.admin-shell) .scroll-top-btn {
+    bottom: calc(16px + var(--safe-bottom)) !important;
+  }
+
+  /* Flash alerts spacing inside full-bleed admin main container */
+  body:has(.admin-shell) main.app-main-container > .alert {
+    margin: 12px 16px 0;
+  }
+
+  /* Exact alignment below sticky navbar */
+  .admin-shell {
+    min-height: calc(100vh - var(--admin-nav-h));
+  }
+  .admin-sidebar {
+    top: var(--admin-nav-h);
+    height: calc(100vh - var(--admin-nav-h));
+  }
+  .admin-topbar {
+    top: var(--admin-nav-h);
+  }
+
+  /* Razor-sharp Dark & Light Mode contrast */
+  .admin-link {
+    color: var(--text);
+    text-decoration: none;
+    transition: color 0.16s ease;
+  }
+  .admin-link:hover {
+    color: var(--pink);
+  }
+  .admin-brand .brand-name {
+    color: var(--text);
+  }
+  .admin-topbar h5 {
+    color: var(--text);
+    font-size: clamp(0.95rem, 2.2vw, 1.1rem);
+  }
+  .admin-card-title {
+    color: var(--text);
+    font-weight: 700;
+    letter-spacing: -0.2px;
+  }
+
+  /* Light mode contrast refinements */
+  [data-bs-theme="light"] .admin-sidebar {
+    background: rgba(255, 255, 255, 0.90);
+    border-right-color: rgba(15, 23, 42, 0.10);
+  }
+  [data-bs-theme="light"] .admin-topbar {
+    background: rgba(255, 255, 255, 0.86);
+    border-bottom-color: rgba(15, 23, 42, 0.10);
+  }
+  [data-bs-theme="light"] .admin-nav-item {
+    color: #475569;
+  }
+  [data-bs-theme="light"] .admin-nav-item:hover {
+    color: #0f172a;
+    background: rgba(15, 23, 42, 0.06);
+  }
+  [data-bs-theme="light"] .chip {
+    background: rgba(236, 72, 153, 0.12);
+    color: #be185d;
+    border-color: rgba(236, 72, 153, 0.30);
+  }
+  [data-bs-theme="light"] .stat-card,
+  [data-bs-theme="light"] .chart-card,
+  [data-bs-theme="light"] .meta-block,
+  [data-bs-theme="light"] .table-glass-wrap {
+    background: rgba(255, 255, 255, 0.86);
+    border-color: rgba(15, 23, 42, 0.11);
+  }
+  [data-bs-theme="light"] .table-glass-wrap thead th {
+    background: rgba(15, 23, 42, 0.04);
+    color: #475569;
+  }
+  [data-bs-theme="light"] .text-muted {
+    color: #64748b !important;
+  }
+
+  /* Bulk action bar */
+  .admin-bulk-bar {
+    position: sticky;
+    top: calc(var(--admin-nav-h) + 60px);
+    z-index: 40;
+    background: var(--bg-glass-strong);
+    backdrop-filter: var(--blur-strong);
+    -webkit-backdrop-filter: var(--blur-strong);
+    border: 1px solid rgba(236, 72, 153, 0.40);
+    border-radius: var(--radius);
+    padding: 10px 14px;
+    box-shadow: var(--shadow-float);
+    transition: opacity 0.2s ease, transform 0.2s var(--ease-spring);
+  }
+
+  /* Compact admin search input */
+  .admin-search-input {
+    min-width: 0;
+    width: 100%;
+  }
+  @media (min-width: 576px) {
+    .admin-search-input {
+      width: 240px;
+    }
+  }
+
+  /* Mobile & Fold 7 drawer polish */
+  @media (max-width: 991.98px) {
+    .admin-sidebar {
+      top: 0 !important;
+      height: 100dvh !important;
+      max-height: 100vh;
+      padding-top: max(18px, env(safe-area-inset-top));
+      padding-bottom: max(18px, var(--safe-bottom));
+      z-index: 1060;
+      will-change: transform;
+    }
+    .admin-backdrop {
+      z-index: 1055;
+    }
+    body.admin-sb-open {
+      overflow: hidden;
+    }
+    .admin-topbar {
+      top: var(--admin-nav-h);
+      padding: 10px 14px;
+    }
+    .admin-content {
+      padding: 14px 12px 28px;
+    }
+    .admin-bulk-bar {
+      top: calc(var(--admin-nav-h) + 54px);
+    }
+  }
+
+  @media (max-width: 412px) {
+    .admin-content {
+      padding: 12px 10px 24px;
+    }
+    .admin-topbar {
+      padding: 8px 10px;
+      gap: 8px;
+    }
+    .chip-user-text {
+      max-width: 82px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      display: inline-block;
+      vertical-align: bottom;
+    }
+  }
+</style>
+{% block admin_head %}{% endblock %}
+{% endblock %}
+
 {% block content %}
 {% set ep = request.endpoint or '' %}
 {% set nav = [
@@ -10,20 +185,27 @@
   ('admin.users',      'Users',         'bi-people'),
 ] %}
 <div class="admin-shell">
-  <!-- Sidebar (off-canvas on mobile) -->
-  <aside class="admin-sidebar" id="adminSidebar">
+  <!-- Sidebar (off-canvas drawer on mobile / Fold 7) -->
+  <aside class="admin-sidebar" id="adminSidebar" aria-label="เมนูผู้ดูแลระบบ">
     <div class="admin-brand">
-      <span class="logo-dot"></span>
-      <div>
+      <span class="logo-dot d-inline-flex align-items-center justify-content-center text-white">
+        <i class="bi bi-shield-lock-fill"></i>
+      </span>
+      <div class="min-w-0">
         <div class="brand-name">Admin</div>
         <div class="brand-sub">DoujinHub Console</div>
       </div>
-      <button class="btn-close btn-close-white d-lg-none ms-auto" type="button" onclick="toggleAdminSidebar()" aria-label="Close"></button>
+      <button class="btn btn-sm btn-glass btn-icon-circle d-lg-none ms-auto"
+              type="button" onclick="toggleAdminSidebar(false)" aria-label="ปิดเมนูด้านข้าง">
+        <i class="bi bi-x-lg"></i>
+      </button>
     </div>
     <nav class="admin-nav">
       {% for endpoint, label, icon in nav %}
       {% set active = (ep == endpoint) or (endpoint=='admin.manga_list' and ep=='admin.manga_edit') %}
-      <a class="admin-nav-item {% if active %}active{% endif %}" href="{{ url_for(endpoint) }}">
+      <a class="admin-nav-item {% if active %}active{% endif %}"
+         href="{{ url_for(endpoint) }}"
+         onclick="toggleAdminSidebar(false)">
         <i class="bi {{ icon }}"></i><span>{{ label }}</span>
         {% if active %}<span class="active-bar"></span>{% endif %}
       </a>
@@ -35,20 +217,25 @@
       </a>
     </div>
   </aside>
-  <div class="admin-backdrop" onclick="toggleAdminSidebar()"></div>
+  <div class="admin-backdrop" id="adminBackdrop" onclick="toggleAdminSidebar(false)" aria-hidden="true"></div>
 
-  <!-- Main -->
+  <!-- Main Workspace -->
   <main class="admin-main">
     <div class="admin-topbar">
-      <button class="btn btn-sm btn-glass btn-icon-circle d-lg-none me-1" type="button" onclick="toggleAdminSidebar()" aria-label="เปิดแถบด้านข้าง">
+      <button class="btn btn-sm btn-glass btn-icon-circle d-lg-none flex-shrink-0"
+              type="button" id="adminDrawerToggle"
+              onclick="toggleAdminSidebar()"
+              aria-label="เปิดแถบด้านข้าง" aria-controls="adminSidebar" aria-expanded="false">
         <i class="bi bi-layout-sidebar-inset"></i>
       </button>
-      <div>
+      <div class="min-w-0">
         <div class="topbar-crumb">Admin Console</div>
-        <h5 class="mb-0 fw-bold">{% block page_title %}{{ self.title() }}{% endblock %}</h5>
+        <h5 class="mb-0 fw-bold text-truncate">{% block page_title %}{{ self.title() }}{% endblock %}</h5>
       </div>
-      <div class="ms-auto d-flex align-items-center gap-2">
-        <span class="chip"><i class="bi bi-person-circle me-1"></i>{{ current_user.username }}</span>
+      <div class="ms-auto d-flex align-items-center gap-2 flex-shrink-0">
+        <span class="chip">
+          <i class="bi bi-person-circle me-1"></i><span class="chip-user-text">{{ current_user.username }}</span>
+        </span>
         <a class="btn btn-sm btn-glass btn-icon-circle" href="{{ url_for('auth.logout') }}" title="ออกจากระบบ" aria-label="ออกจากระบบ">
           <i class="bi bi-box-arrow-right"></i>
         </a>
@@ -60,6 +247,32 @@
   </main>
 </div>
 <script>
-function toggleAdminSidebar(){document.body.classList.toggle('admin-sb-open');}
+(function () {
+  function syncAdminNavHeight() {
+    const nav = document.querySelector('.app-navbar');
+    if (nav) {
+      const h = Math.round(nav.getBoundingClientRect().height);
+      if (h > 0) document.documentElement.style.setProperty('--admin-nav-h', h + 'px');
+    }
+  }
+  syncAdminNavHeight();
+  window.addEventListener('resize', syncAdminNavHeight, { passive: true });
+  document.addEventListener('shown.bs.collapse', syncAdminNavHeight);
+  document.addEventListener('hidden.bs.collapse', syncAdminNavHeight);
+
+  window.toggleAdminSidebar = function (force) {
+    const isOpen = typeof force === 'boolean'
+      ? document.body.classList.toggle('admin-sb-open', force)
+      : document.body.classList.toggle('admin-sb-open');
+    const btn = document.getElementById('adminDrawerToggle');
+    if (btn) btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+  };
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && document.body.classList.contains('admin-sb-open')) {
+      window.toggleAdminSidebar(false);
+    }
+  });
+})();
 </script>
 {% endblock %}

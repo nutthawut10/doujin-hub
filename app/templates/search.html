@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import manga_card, pager %}
+{% from "_macros.html" import manga_card, pager with context %}
 {% block title %}ค้นหา{% if q %}: {{ q }}{% endif %} — DoujinHub{% endblock %}
 {% block content %}
 <div class="page-header-glass">
@@ -18,7 +18,7 @@
 
 {% if pagination.items %}
   <div class="manga-grid">
-    {% for m in pagination.items %}{{ manga_card(m) }}{% endfor %}
+    {% for m in pagination.items %}{{ manga_card(m, favorite_ids|default([])) }}{% endfor %}
   </div>
   {{ pager(pagination, 'main.search', {'q': q}) }}
 {% elif q %}

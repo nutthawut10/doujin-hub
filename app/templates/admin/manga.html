@@ -2,38 +2,64 @@
 {% from "_macros.html" import pager %}
 {% block title %}จัดการเรื่อง{% endblock %}
 {% block admin_content %}
+{% set cur_status = status | default('all') %}
 
+{# ── Header & Search Toolbar ── #}
 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-  <h3 class="h4 fw-bold mb-0">📚 จัดการเรื่อง
-    <span class="badge rounded-pill bg-pink fs-6 ms-2">{{ pagination.total }}</span>
+  <h3 class="h4 fw-bold mb-0 d-flex align-items-center gap-2">
+    <span>📚 จัดการเรื่อง</span>
+    <span class="badge rounded-pill bg-pink fs-6">{{ pagination.total }}</span>
   </h3>
-  <form class="d-flex gap-2 flex-wrap" action="{{ url_for('admin.manga_list') }}" method="get">
+  <form class="d-flex gap-2 flex-wrap align-items-center w-100 w-sm-auto"
+        style="max-width:100%"
+        action="{{ url_for('admin.manga_list') }}" method="get">
     <input type="hidden" name="sort" value="{{ sort }}">
-    <input class="form-control form-control-sm rounded-pill px-3" style="width:220px" name="q" value="{{ q }}" placeholder="🔍 ค้นหาชื่อ...">
-    <button class="btn btn-sm btn-glass rounded-pill px-3">ค้น</button>
-    {% if q %}<a href="{{ url_for('admin.manga_list', sort=sort) }}" class="btn btn-sm btn-outline-secondary rounded-pill px-3">✕ ล้าง</a>{% endif %}
+    <input type="hidden" name="status" value="{{ cur_status }}">
+    <input class="form-control form-control-sm rounded-pill px-3 admin-search-input flex-grow-1"
+           type="search" name="q" value="{{ q }}" placeholder="🔍 ค้นหาชื่อเรื่อง...">
+    <button class="btn btn-sm btn-glass rounded-pill px-3 flex-shrink-0" type="submit">ค้นหา</button>
+    {% if q %}
+    <a href="{{ url_for('admin.manga_list', sort=sort, status=cur_status) }}"
+       class="btn btn-sm btn-outline-secondary rounded-pill px-3 flex-shrink-0">✕ ล้าง</a>
+    {% endif %}
   </form>
 </div>
 
-{# Sort tabs #}
-{% set sorts = [
-  ('newest_db',   '🆕 ดึงล่าสุด',      'เรียงตามวันที่ดึงข้อมูลเข้า DB ล่าสุดก่อน'),
-  ('oldest_db',   '🕰 ดึงเก่าสุด',     'เรียงตามวันที่ดึงข้อมูลเข้า DB เก่าที่สุดก่อน (ดึงมาตั้งแต่แรก)'),
-  ('newest_site', '🌐 โพสล่าสุด',      'เรียงตามวันที่โพสบนเว็บต้นฉบับ ล่าสุดก่อน'),
-  ('oldest_site', '📜 โพสเก่าสุด',     'เรียงตามวันที่โพสบนเว็บต้นฉบับ เก่าที่สุดก่อน'),
-  ('views',       '👁 ยอดวิวสูงสุด',   'เรียงตามจำนวนวิว'),
-  ('pages',       '🖼 หน้ามากสุด',     'เรียงตามจำนวนหน้า'),
+{# ── Status Filter Pills ── #}
+{% set status_tabs = [
+  ('all',       'ทั้งหมด',  'bi-grid'),
+  ('published', 'เผยแพร่',  'bi-check-circle'),
+  ('hidden',    'ซ่อนอยู่', 'bi-eye-slash'),
 ] %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+  <div class="segmented-control flex-wrap">
+    {% for st_key, st_label, st_icon in status_tabs %}
+    <a href="{{ url_for('admin.manga_list', status=st_key, sort=sort, q=q) }}"
+       class="sort-pill {% if cur_status == st_key %}active{% endif %}">
+      <i class="bi {{ st_icon }}"></i><span>{{ st_label }}</span>
+    </a>
+    {% endfor %}
+  </div>
+</div>
 
-<div class="d-flex flex-wrap gap-2 mb-3">
+{# ── Sort Pills ── #}
+{% set sorts = [
+  ('newest_db',   '🆕 ดึงล่าสุด',    'เรียงตามวันที่ดึงข้อมูลเข้า DB ล่าสุดก่อน'),
+  ('oldest_db',   '🕰 ดึงเก่าสุด',   'เรียงตามวันที่ดึงข้อมูลเข้า DB เก่าที่สุดก่อน'),
+  ('newest_site', '🌐 โพสล่าสุด',    'เรียงตามวันที่โพสบนเว็บต้นฉบับ ล่าสุดก่อน'),
+  ('oldest_site', '📜 โพสเก่าสุด',   'เรียงตามวันที่โพสบนเว็บต้นฉบับ เก่าที่สุดก่อน'),
+  ('views',       '👁 ยอดวิวสูงสุด', 'เรียงตามจำนวนวิว'),
+  ('pages',       '🖼 หน้ามากสุด',   'เรียงตามจำนวนหน้า'),
+] %}
+<div class="d-flex flex-wrap gap-1 gap-sm-2 mb-3">
   {% for s, label, tip in sorts %}
-  <a href="{{ url_for('admin.manga_list', sort=s, q=q) }}"
-     class="sort-pill {% if sort==s %}active{% else %}glass-surface{% endif %}"
+  <a href="{{ url_for('admin.manga_list', sort=s, status=cur_status, q=q) }}"
+     class="sort-pill {% if sort == s %}active{% else %}glass-surface{% endif %}"
      title="{{ tip }}">{{ label }}</a>
   {% endfor %}
 </div>
 
-{# Sort description banner #}
+{# ── Sort Description Banner ── #}
 {% set sort_tips = {
   'newest_db':   '🆕 เรียงตามวันที่ <strong>ดึงเข้า DB ล่าสุดก่อน</strong> — เห็นเรื่องใหม่ที่เพิ่งดึงมา',
   'oldest_db':   '🕰 เรียงตามวันที่ <strong>ดึงเข้า DB เก่าสุดก่อน</strong> — เรื่องแรกที่เคยดึงมาจากเว็บ',
@@ -42,37 +68,67 @@
   'views':       '👁 เรียงตามจำนวน <strong>วิวจากมากไปน้อย</strong>',
   'pages':       '🖼 เรียงตามจำนวน <strong>หน้าจากมากไปน้อย</strong>',
 } %}
-<div class="meta-block py-2 px-3 mb-3" style="font-size:.85rem">
-  {{ sort_tips[sort] | safe }}
+<div class="meta-block py-2 px-3 mb-3" style="font-size:.84rem">
+  {{ sort_tips.get(sort, sort_tips['newest_db']) | safe }}
 </div>
 
+{# ── Bulk Action Bar (revealed when >= 1 checkbox selected) ── #}
+<form id="bulkForm" method="post" action="{{ url_for('admin.manga_bulk') }}" class="d-none admin-bulk-bar mb-3">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="action" id="bulkActionInput" value="">
+  <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+    <div class="d-flex align-items-center gap-2">
+      <span class="badge rounded-pill bg-pink px-3 py-2" id="bulkCountBadge">เลือก 0 เรื่อง</span>
+      <button type="button" class="btn btn-sm btn-glass rounded-pill px-2" id="bulkClearBtn">
+        ล้างการเลือก
+      </button>
+    </div>
+    <div class="d-flex align-items-center flex-wrap gap-2">
+      <button type="button" class="btn btn-sm btn-success rounded-pill px-3" onclick="submitBulk('publish')">
+        <i class="bi bi-check-circle me-1"></i>เผยแพร่
+      </button>
+      <button type="button" class="btn btn-sm btn-warning text-dark rounded-pill px-3" onclick="submitBulk('unpublish')">
+        <i class="bi bi-eye-slash me-1"></i>ซ่อน
+      </button>
+      <button type="button" class="btn btn-sm btn-danger rounded-pill px-3" onclick="submitBulk('delete')">
+        <i class="bi bi-trash3 me-1"></i>ลบที่เลือก
+      </button>
+    </div>
+  </div>
+</form>
+
+{# ── Manga Table ── #}
 <div class="table-glass-wrap">
   <div class="table-responsive">
     <table class="table table-hover align-middle" style="font-size:.85rem">
       <thead>
         <tr>
+          <th style="width:36px">
+            <input type="checkbox" class="form-check-input" id="checkAllManga" aria-label="เลือกทั้งหมด">
+          </th>
           <th style="width:36px">#</th>
           <th style="width:54px">ปก</th>
-          <th>ชื่อ / Slug</th>
+          <th style="min-width:190px">ชื่อ / Slug</th>
+          <th class="text-center">สถานะ</th>
           <th class="text-center">หน้า</th>
           <th class="text-center">วิว</th>
           <th>
-            <span class="{% if sort in ('newest_db','oldest_db') %}text-warning{% endif %}">
-              ดึงเข้า DB
-            </span>
+            <span class="{% if sort in ('newest_db','oldest_db') %}text-warning{% endif %}">ดึงเข้า DB</span>
           </th>
           <th>
-            <span class="{% if sort in ('newest_site','oldest_site') %}text-info{% endif %}">
-              โพสบนเว็บ
-            </span>
+            <span class="{% if sort in ('newest_site','oldest_site') %}text-info{% endif %}">โพสบนเว็บ</span>
           </th>
-          <th></th>
+          <th class="text-end">จัดการ</th>
         </tr>
       </thead>
       <tbody>
       {% for m in pagination.items %}
       {% set row_num = (pagination.page - 1) * pagination.per_page + loop.index %}
       <tr>
+        <td>
+          <input type="checkbox" name="ids" value="{{ m.id }}" form="bulkForm"
+                 class="form-check-input manga-row-check" aria-label="เลือก {{ m.title }}">
+        </td>
         <td class="text-muted">{{ row_num }}</td>
         <td>
           {% if m.cover_url %}
@@ -84,9 +140,16 @@
           {% endif %}
         </td>
         <td>
-          <a class="link-light text-decoration-none fw-semibold" href="{{ url_for('main.detail', slug=m.slug) }}" target="_blank">{{ m.title }}</a>
-          <div class="small text-muted">{{ m.slug }}</div>
-          {% if m.artist %}<span class="badge bg-secondary rounded-pill me-1" style="font-size:.7rem">{{ m.artist }}</span>{% endif %}
+          <a class="admin-link fw-semibold" href="{{ url_for('main.detail', slug=m.slug) }}" target="_blank" rel="noopener">{{ m.title }}</a>
+          <div class="small text-muted text-break">{{ m.slug }}</div>
+          {% if m.artist %}<span class="badge bg-secondary rounded-pill me-1 mt-1" style="font-size:.7rem">{{ m.artist }}</span>{% endif %}
+        </td>
+        <td class="text-center text-nowrap">
+          {% if m.is_published %}
+            <span class="badge rounded-pill bg-success"><i class="bi bi-check-circle me-1"></i>เผยแพร่</span>
+          {% else %}
+            <span class="badge rounded-pill bg-warning text-dark"><i class="bi bi-eye-slash me-1"></i>ซ่อน</span>
+          {% endif %}
         </td>
         <td class="text-center">
           {% if m.page_count %}
@@ -95,30 +158,91 @@
             <span class="text-muted">—</span>
           {% endif %}
         </td>
-        <td class="text-center text-muted">{{ m.views or 0 }}</td>
-        <td class="small {% if sort in ('newest_db','oldest_db') %}text-warning{% else %}text-muted{% endif %}">
+        <td class="text-center text-muted text-nowrap">{{ m.views or 0 }}</td>
+        <td class="small text-nowrap {% if sort in ('newest_db','oldest_db') %}text-warning{% else %}text-muted{% endif %}">
           {{ m.created_at.strftime('%Y-%m-%d %H:%M') if m.created_at else '—' }}
         </td>
-        <td class="small {% if sort in ('newest_site','oldest_site') %}text-info{% else %}text-muted{% endif %}">
+        <td class="small text-nowrap {% if sort in ('newest_site','oldest_site') %}text-info{% else %}text-muted{% endif %}">
           {{ m.posted_at.strftime('%Y-%m-%d') if m.posted_at else '—' }}
         </td>
         <td class="text-end text-nowrap">
-          <a class="btn btn-sm btn-glass py-1 px-2" href="{{ url_for('admin.manga_edit', mid=m.id) }}" title="แก้ไข">
-            <i class="bi bi-pencil"></i>
-          </a>
-          <form class="d-inline" method="post" action="{{ url_for('admin.manga_delete', mid=m.id) }}"
-                onsubmit="return confirm('ลบ {{ m.title[:20] }} จริงหรือไม่?')">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button class="btn btn-sm btn-outline-danger py-1 px-2" title="ลบ"><i class="bi bi-trash"></i></button>
-          </form>
+          <div class="d-inline-flex gap-1">
+            <a class="btn btn-sm btn-glass py-1 px-2" href="{{ url_for('admin.manga_edit', mid=m.id) }}" title="แก้ไข">
+              <i class="bi bi-pencil"></i>
+            </a>
+            <form class="d-inline" method="post" action="{{ url_for('admin.manga_delete', mid=m.id) }}"
+                  onsubmit="return confirm('ลบเรื่องนี้จริงหรือไม่?')">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn btn-sm btn-outline-danger py-1 px-2" type="submit" title="ลบ">
+                <i class="bi bi-trash"></i>
+              </button>
+            </form>
+          </div>
         </td>
       </tr>
       {% else %}
-      <tr><td colspan="8" class="text-center text-muted py-5">ไม่พบข้อมูล</td></tr>
+      <tr><td colspan="10" class="text-center text-muted py-5">ไม่พบข้อมูลเรื่อง</td></tr>
       {% endfor %}
       </tbody>
     </table>
   </div>
 </div>
-{{ pager(pagination, 'admin.manga_list', {'q': q, 'sort': sort}) }}
+
+{{ pager(pagination, 'admin.manga_list', {'q': q, 'sort': sort, 'status': cur_status}) }}
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const checkAll = document.getElementById('checkAllManga');
+  const bulkForm = document.getElementById('bulkForm');
+  const countBadge = document.getElementById('bulkCountBadge');
+  const clearBtn = document.getElementById('bulkClearBtn');
+  const actionInput = document.getElementById('bulkActionInput');
+
+  function getChecks() {
+    return Array.from(document.querySelectorAll('.manga-row-check'));
+  }
+
+  function syncBulkBar() {
+    const checks = getChecks();
+    const checked = checks.filter(c => c.checked);
+    const n = checked.length;
+    if (n > 0) {
+      bulkForm.classList.remove('d-none');
+      countBadge.textContent = 'เลือก ' + n + ' เรื่อง';
+    } else {
+      bulkForm.classList.add('d-none');
+    }
+    if (checkAll) {
+      checkAll.checked = checks.length > 0 && n === checks.length;
+      checkAll.indeterminate = n > 0 && n < checks.length;
+    }
+  }
+
+  checkAll?.addEventListener('change', () => {
+    getChecks().forEach(c => { c.checked = checkAll.checked; });
+    syncBulkBar();
+  });
+
+  document.addEventListener('change', (e) => {
+    if (e.target.classList.contains('manga-row-check')) syncBulkBar();
+  });
+
+  clearBtn?.addEventListener('click', () => {
+    getChecks().forEach(c => { c.checked = false; });
+    syncBulkBar();
+  });
+
+  window.submitBulk = function (action) {
+    const n = getChecks().filter(c => c.checked).length;
+    if (n === 0) return;
+    if (action === 'delete' && !confirm('⚠️ ยืนยันลบ ' + n + ' เรื่องที่เลือก? ไม่สามารถกู้คืนได้!')) {
+      return;
+    }
+    actionInput.value = action;
+    bulkForm.submit();
+  };
+})();
+</script>
 {% endblock %}

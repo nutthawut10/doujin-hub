@@ -38,10 +38,12 @@
 โปรเจกต์นี้ทำขึ้นมาเพื่อใช้เป็นเว็บอ่านโดจินส่วนตัว (Self-hosted) ที่โหลดไว ไม่มีโฆษณากวนใจ จัดหมวดหมู่/ศิลปิน/ซีรีส์ได้เป็นระเบียบ และมีหน้า Admin สำหรับคุมการดึงข้อมูลแบบเห็นสถานะ Real-time ไม่ต้องมานั่งรันสคริปต์เองทุกครั้ง
 
 ### ฟีเจอร์หลัก
-- **หน้าเว็บ UI ทันสมัย & Responsive**: ออกแบบด้วย Bootstrap 5 + Custom CSS (Inter font, glassmorphism navbar, smooth hover cards, ปุ่ม Scroll-to-Top มุมขวาล่าง) รองรับทั้ง Dark Mode (ค่าเริ่มต้น) และ Light Mode
-- **ตัวอ่านการ์ตูน (Reader)**: รองรับทั้งแบบเลื่อนยาว (Strip) และทีละหน้า (Single Page), ปรับขนาด Fit Width และกดคีย์บอร์ดเปลี่ยนหน้าได้
+- **หน้าเว็บ UI ทันสมัย & Responsive**: ออกแบบด้วย Bootstrap 5 + Custom CSS (Inter font, Liquid Glass navbar, smooth hover cards, ปุ่ม Scroll-to-Top มุมขวาล่าง) รองรับทั้ง Dark Mode (ค่าเริ่มต้น) และ Light Mode รวมถึงหน้า Error (`403` / `404` / `500`) แบบ Custom Glass
+- **บุ๊กมาร์ก, ประวัติการอ่าน & สุ่มเรื่อง**: บันทึกเรื่องโปรด (`/favorites`), บันทึกหน้าล่าสุดที่อ่านอัตโนมัติพร้อมแถบ **อ่านต่อ (Continue Reading)** บนหน้าแรกและหน้าประวัติ (`/history`), และปุ่ม **สุ่มเรื่อง (`/random`)**
+- **ค้นหาด่วนแบบ Real-time (`⌘K` / `Ctrl+K`)**: หน้าต่าง Quick Search สไตล์ Spotlight ค้นหาเรื่องได้ทันทีจากทุกหน้าด้วยคีย์ลัด พร้อมการนำทางด้วยคีย์บอร์ด
+- **ตัวอ่านการ์ตูน (Reader)**: รองรับทั้งแบบเลื่อนยาว (Strip) และทีละหน้า (Single Page), สไลเดอร์เลื่อนหน้า (HUD Scrubber), โหลดรูปล่วงหน้า, บันทึกความคืบหน้าอัตโนมัติ, ปรับขนาด Fit Width และกดคีย์บอร์ดเปลี่ยนหน้าได้
 - **จัดหมวดหมู่อัตโนมัติ**: แยก **Tags (หมวดหมู่ + ศิลปิน)** และ **Series (Parody)** อัตโนมัติจากชื่อเรื่อง พร้อมระบบค้นหาและเรียงลำดับ (ใหม่ล่าสุด / ยอดนิยม / วันที่ลงเว็บต้นทาง / จำนวนหน้า)
-- **Admin Dashboard**: แสดงสถิติภาพรวมพร้อมกราฟรายวันด้วย Chart.js (ยอดวิว 14 วัน, หมวดหมู่ยอดนิยม, ประวัติการ Scrape) และจัดการเรื่อง / หมวดหมู่ / ซีรีส์ / ผู้ใช้ได้ครบ
+- **Admin Zone & Dashboard**: แสดงสถิติภาพรวมครบครัน (จำนวนเรื่อง, หน้า, ยอดวิว, ผู้ใช้, รายการโปรด, คิวรอ Scrape) พร้อมกราฟ Chart.js ที่สลับธีม Dark/Light ตามทันที, ตัวกรองสถานะ + **Bulk Actions** (เผยแพร่/ซ่อน/ลบหลายเรื่องพร้อมกัน), จัดการหมวดหมู่/ซีรีส์/ผู้ใช้ (พร้อมระบบป้องกันการลบหรือลดสิทธิ์ตัวเอง)
 - **ระบบ Scraper แบบ Real-time**:
   - รองรับ Quick Scrape, Full Crawl, ดึงเฉพาะเรื่องที่เลือก และสั่งหยุดงานกลางคันได้ (Cancel)
   - มี Progress Bar อัปเดตสดแบบ Thread-safe ไม่ค้างแคช
@@ -57,10 +59,12 @@
 **DoujinHub** is a lightweight, self-hosted doujin/manga reader built with Python (Flask) and MySQL. It was built for a clean, ad-free reading experience with automatic tag/series organization, an analytics-driven admin panel, and a real-time background scraper.
 
 ### Key Features
-- **Modern Responsive UI**: Built on Bootstrap 5 with a custom design system (Inter typography, glassmorphism sticky navbar, animated manga cards, floating scroll-to-top button) and instant Dark/Light theme switching.
-- **Full-Featured Reader**: Supports vertical strip and single-page reading modes, fit-width toggle, and keyboard navigation.
+- **Modern Responsive UI**: Built on Bootstrap 5 with a custom Liquid Glass design system (Inter typography, glassmorphism sticky navbar, animated manga cards, floating scroll-to-top button), instant Dark/Light theme switching, and custom glass `403`/`404`/`500` error pages.
+- **Bookmarks, Reading History & Random**: One-click **Favorites** (`/favorites`), automatic **Reading History** (`/history`) with a homepage **Continue Reading** strip, and a **Random** (`/random`) discovery shortcut.
+- **Instant Live Search (`⌘K` / `Ctrl+K`)**: Spotlight-style quick search modal accessible from any page with debounced live results and full keyboard navigation.
+- **Full-Featured Reader**: Supports vertical strip and single-page reading modes, bottom HUD page scrubber, image preloading, automatic reading-progress sync, fit-width toggle, and keyboard navigation.
 - **Smart Categorization & Search**: Automatically extracts **Genres**, **Artists**, and **Series / Parody** tags, with full-text search and multi-mode sorting (newest added, posted date, most viewed, page count).
-- **Admin Dashboard**: Interactive Chart.js visualizations (14-day views, top genres, scrape history) plus full CRUD management for manga, tags, series, and users.
+- **Upgraded Admin Zone & Dashboard**: Interactive theme-reactive Chart.js visualizations, expanded KPI cards (manga, pages, views, users, favorites, pending queue), status filtering & **Bulk Actions** (publish/unpublish/delete), instant tag/series filtering & deletion, and user management with self-demote/self-delete safeguards.
 - **Real-Time Scraper Control**:
   - Supports Quick Scrape, Full-Site Crawl, selective fetching, and safe mid-run cancellation.
   - Thread-safe live progress tracking with cache-busted polling.
@@ -78,7 +82,7 @@ doujin-hub/
 │  ├─ __init__.py          # Flask app factory & blueprints
 │  ├─ config.py            # Environment-based configuration (.env)
 │  ├─ extensions.py        # SQLAlchemy & Flask-Login setup
-│  ├─ models.py            # Database models (Manga, Page, Tag, Series, User, ScrapeLog)
+│  ├─ models.py            # Database models (Manga, Page, Tag, Series, User, Favorite, ReadingHistory, ScrapeLog)
 │  ├─ routes/              # main, auth, reader, admin, api blueprints
 │  ├─ scraper/             # Web scraper (thread-safe progress) + APScheduler
 │  ├─ templates/           # Jinja2 templates (frontend + admin shell)

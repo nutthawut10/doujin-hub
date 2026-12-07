@@ -20,7 +20,16 @@
       </div>
     </div>
 
-    <div class="d-flex align-items-center gap-1" role="group" aria-label="โหมดการอ่าน">
+    <div class="d-flex align-items-center gap-1" role="group" aria-label="เครื่องมือการอ่าน">
+      {% if current_user.is_authenticated %}
+      <button type="button"
+              class="reader-btn reader-fav-btn{% if is_favorited %} is-favorited{% endif %}"
+              data-fav-id="{{ manga.id }}"
+              aria-pressed="{{ 'true' if is_favorited else 'false' }}"
+              title="{{ 'นำออกจากรายการโปรด' if is_favorited else 'เพิ่มในรายการโปรด' }}">
+        <i class="bi bi-heart{% if is_favorited %}-fill{% endif %}"></i>
+      </button>
+      {% endif %}
       <button type="button" class="reader-btn" id="modeStrip" title="โหมดเลื่อนยาว (M)">
         <i class="bi bi-view-stacked"></i>
       </button>
@@ -34,7 +43,11 @@
   </div>
 
   {# ── Reader Images ── #}
-  <div id="reader" class="reader strip" data-initial-page="{{ current }}">
+  <div id="reader"
+       class="reader strip"
+       data-initial-page="{{ current }}"
+       data-manga-id="{{ manga.id }}"
+       data-detail-url="{{ url_for('main.detail', slug=manga.slug) }}">
     {% for p in pages %}
       <img class="reader-img"
            data-num="{{ p.page_number }}"
@@ -46,31 +59,32 @@
     {% endfor %}
   </div>
 
-  {# ── Floating iOS Liquid Glass Bottom HUD ── #}
+  {# ── Floating iOS Liquid Glass Bottom HUD with Scrubber ── #}
   <div id="readerHud" class="reader-hud">
-    {% if current > 1 %}
-      <a class="btn btn-sm btn-pink rounded-pill px-3" href="{{ url_for('reader.read', slug=manga.slug, page_num=current-1) }}">
-        <i class="bi bi-chevron-left"></i> ก่อนหน้า
-      </a>
-    {% else %}
+    <div class="reader-hud-scrubber-row">
+      <span class="reader-hud-counter">
+        <span id="hudCurPage">{{ current }}</span> / {{ pages|length }}
+      </span>
+      <input type="range"
+             id="readerScrubber"
+             class="reader-scrubber"
+             min="1"
+             max="{{ pages|length }}"
+             value="{{ current }}"
+             aria-label="เลื่อนไปยังหน้า">
+    </div>
+
+    <div class="reader-hud-actions">
+      <button type="button" id="hudPrevBtn" class="btn btn-sm btn-glass rounded-pill px-3">
+        <i class="bi bi-chevron-left"></i> <span class="d-none d-sm-inline">ก่อนหน้า</span>
+      </button>
       <a class="btn btn-sm btn-glass rounded-pill px-3" href="{{ url_for('main.detail', slug=manga.slug) }}">
-        <i class="bi bi-grid"></i> หน้ารวม
+        <i class="bi bi-grid"></i> <span class="d-none d-sm-inline">หน้ารวม</span>
       </a>
-    {% endif %}
-
-    <span class="small fw-semibold" style="color:var(--text-secondary)">
-      หน้า <span id="hudCurPage">{{ current }}</span> / {{ pages|length }}
-    </span>
-
-    {% if current < pages|length %}
-      <a class="btn btn-sm btn-pink rounded-pill px-3" href="{{ url_for('reader.read', slug=manga.slug, page_num=current+1) }}">
-        ถัดไป <i class="bi bi-chevron-right"></i>
-      </a>
-    {% else %}
-      <a class="btn btn-sm btn-success rounded-pill px-3" href="{{ url_for('main.detail', slug=manga.slug) }}">
-        <i class="bi bi-check2-circle me-1"></i>จบเรื่อง
-      </a>
-    {% endif %}
+      <button type="button" id="hudNextBtn" class="btn btn-sm btn-pink rounded-pill px-3">
+        <span class="d-none d-sm-inline">ถัดไป</span> <i class="bi bi-chevron-right"></i>
+      </button>
+    </div>
   </div>
 </div>
 {% endblock %}

@@ -124,6 +124,54 @@ class SourceLink(db.Model):
     error = db.Column(db.String(512))
 
 
+class Favorite(db.Model):
+    __tablename__ = "favorites"
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    manga_id = db.Column(db.Integer, db.ForeignKey("manga.id", ondelete="CASCADE"), nullable=False, index=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, index=True)
+
+    __table_args__ = (
+        db.UniqueConstraint("user_id", "manga_id", name="uq_favorite_user_manga"),
+        db.Index("ix_favorite_user_created", "user_id", "created_at"),
+    )
+
+    manga = db.relationship(
+        "Manga",
+        backref=db.backref("favorites", cascade="all, delete-orphan", passive_deletes=True),
+        lazy="joined",
+    )
+    user = db.relationship(
+        "User",
+        backref=db.backref("favorites", cascade="all, delete-orphan", passive_deletes=True),
+    )
+
+
+class ReadingHistory(db.Model):
+    __tablename__ = "reading_history"
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    manga_id = db.Column(db.Integer, db.ForeignKey("manga.id", ondelete="CASCADE"), nullable=False, index=True)
+    page_number = db.Column(db.Integer, default=1, nullable=False)
+    total_pages = db.Column(db.Integer, default=0, nullable=False)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, index=True)
+
+    __table_args__ = (
+        db.UniqueConstraint("user_id", "manga_id", name="uq_history_user_manga"),
+        db.Index("ix_history_user_updated", "user_id", "updated_at"),
+    )
+
+    manga = db.relationship(
+        "Manga",
+        backref=db.backref("reading_histories", cascade="all, delete-orphan", passive_deletes=True),
+        lazy="joined",
+    )
+    user = db.relationship(
+        "User",
+        backref=db.backref("reading_histories", cascade="all, delete-orphan", passive_deletes=True),
+    )
+
+
 class Setting(db.Model):
     __tablename__ = "settings"
     key = db.Column(db.String(64), primary_key=True)

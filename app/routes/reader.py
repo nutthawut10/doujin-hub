@@ -1,8 +1,10 @@
+from datetime import datetime
 from flask import Blueprint, render_template, request, abort
+from flask_login import current_user
 from sqlalchemy import func
 
 from ..extensions import db
-from ..models import Manga, Page, ViewLog
+from ..models import Manga, Page, ViewLog, Favorite, ReadingHistory
 
 bp = Blueprint("reader", __name__)
 
@@ -40,4 +42,43 @@ def read(slug, page_num=1):
         except Exception:
             db.session.rollback()
 
-    return render_template("reader.html", manga=manga, pages=pages, current=page_num)
+    is_favorited = False
+    last_page = None
+    if current_user.is_authenticated:
+        is_favorited = (
+            db.session.query(Favorite.id)
+            .filter_by(user_id=current_user.id, manga_id=manga.id)
+            .first()
+            is not None
+        )
+        try:
+            hist = ReadingHistory.query.filter_by(
+                user_id=current_user.id, manga_id=manga.id
+            ).first()
+            if hist:
+                last_page = hist.page_number
+                hist.page_number = page_num or 1
+                hist.total_pages = len(pages)
+                hist.updated_at = datetime.utcnow()
+            else:
+                db.session.add(
+                    ReadingHistory(
+                        user_id=current_user.id,
+                        manga_id=manga.id,
+                        page_number=page_num or 1,
+                        total_pages=len(pages),
+                        updated_at=datetime.utcnow(),
+                    )
+                )
+            db.session.commit()
+        except Exception:
+            db.session.rollback()
+
+    return render_template(
+        "reader.html",
+        manga=manga,
+        pages=pages,
+        current=page_num,
+        is_favorited=is_favorited,
+        last_page=last_page,
+    )

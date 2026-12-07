@@ -1,9 +1,11 @@
-from flask import Blueprint, render_template, request, make_response, current_app
+import random
+from flask import Blueprint, g, render_template, request, make_response, current_app, redirect, url_for
 from flask_login import current_user
-from sqlalchemy import or_, desc
+from sqlalchemy import or_, desc, func
 from sqlalchemy.orm import joinedload, selectinload
 
-from ..models import Manga, Tag, Series
+from ..extensions import db
+from ..models import Manga, Tag, Series, Favorite, ReadingHistory
 
 bp = Blueprint("main", __name__)
 
@@ -18,6 +20,23 @@ def _public_cached_response(html: str, max_age: int = 60):
     return resp
 
 
+def _get_favorite_ids():
+    """Return set of manga IDs favorited by current_user (cached per request)."""
+    fav_ids = getattr(g, "_favorite_ids", None)
+    if fav_ids is not None:
+        return fav_ids
+    if not current_user.is_authenticated:
+        g._favorite_ids = set()
+        return g._favorite_ids
+    rows = (
+        db.session.query(Favorite.manga_id)
+        .filter(Favorite.user_id == current_user.id)
+        .all()
+    )
+    g._favorite_ids = {r[0] for r in rows}
+    return g._favorite_ids
+
+
 @bp.route("/")
 def index():
     page = max(1, request.args.get("page", 1, type=int))
@@ -29,7 +48,31 @@ def index():
     else:
         q = q.order_by(desc(Manga.created_at), desc(Manga.id))
     pagination = q.paginate(page=page, per_page=per_page, error_out=False)
-    return _public_cached_response(render_template("index.html", pagination=pagination, sort=sort), max_age=60)
+
+    continue_reading = []
+    if current_user.is_authenticated and page == 1:
+        continue_reading = (
+            ReadingHistory.query.options(joinedload(ReadingHistory.manga))
+            .join(Manga, ReadingHistory.manga_id == Manga.id)
+            .filter(
+                ReadingHistory.user_id == current_user.id,
+                Manga.is_published == True,  # noqa: E712
+            )
+            .order_by(desc(ReadingHistory.updated_at))
+            .limit(8)
+            .all()
+        )
+    favorite_ids = _get_favorite_ids()
+    return _public_cached_response(
+        render_template(
+            "index.html",
+            pagination=pagination,
+            sort=sort,
+            continue_reading=continue_reading,
+            favorite_ids=favorite_ids,
+        ),
+        max_age=60,
+    )
 
 
 @bp.route("/manga/<slug>")
@@ -67,7 +110,26 @@ def detail(slug):
             .all()
         )
         related.extend(more)
-    return _public_cached_response(render_template("detail.html", manga=manga, related=related), max_age=60)
+    is_favorited = False
+    last_page = None
+    if current_user.is_authenticated:
+        is_favorited = manga.id in _get_favorite_ids()
+        hist = ReadingHistory.query.filter_by(
+            user_id=current_user.id, manga_id=manga.id
+        ).first()
+        if hist and hist.page_number:
+            last_page = hist.page_number
+
+    return _public_cached_response(
+        render_template(
+            "detail.html",
+            manga=manga,
+            related=related,
+            is_favorited=is_favorited,
+            last_page=last_page,
+        ),
+        max_age=60,
+    )
 
 
 @bp.route("/search")
@@ -137,3 +199,59 @@ def series(slug):
 def all_genres():
     tags = Tag.query.filter_by(type="genre").order_by(Tag.name.asc()).all()
     return _public_cached_response(render_template("genres.html", tags=tags), max_age=300)
+
+
+@bp.route("/favorites")
+def favorites():
+    page = max(1, request.args.get("page", 1, type=int))
+    per_page = current_app.config.get("PER_PAGE", 24)
+    pagination = (
+        Manga.query.join(Favorite, Favorite.manga_id == Manga.id)
+        .filter(
+            Favorite.user_id == current_user.id,
+            Manga.is_published == True,  # noqa: E712
+        )
+        .order_by(desc(Favorite.created_at), desc(Favorite.id))
+        .paginate(page=page, per_page=per_page, error_out=False)
+    )
+    favorite_ids = _get_favorite_ids()
+    return render_template("favorites.html", pagination=pagination, favorite_ids=favorite_ids)
+
+
+@bp.route("/history")
+def history():
+    items = (
+        ReadingHistory.query.options(joinedload(ReadingHistory.manga))
+        .join(Manga, ReadingHistory.manga_id == Manga.id)
+        .filter(
+            ReadingHistory.user_id == current_user.id,
+            Manga.is_published == True,  # noqa: E712
+        )
+        .order_by(desc(ReadingHistory.updated_at))
+        .limit(60)
+        .all()
+    )
+    return render_template("history.html", items=items)
+
+
+@bp.route("/random")
+def random_manga():
+    total = (
+        db.session.query(func.count(Manga.id))
+        .filter(Manga.is_published == True)  # noqa: E712
+        .scalar()
+        or 0
+    )
+    if total == 0:
+        return redirect(url_for("main.index"))
+    offset = random.randrange(total)
+    m = (
+        Manga.query.filter_by(is_published=True)
+        .order_by(Manga.id.asc())
+        .offset(offset)
+        .limit(1)
+        .first()
+    )
+    if not m:
+        return redirect(url_for("main.index"))
+    return redirect(url_for("main.detail", slug=m.slug))

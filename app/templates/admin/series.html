@@ -1,24 +1,83 @@
 {% extends "admin/_layout.html" %}
 {% block title %}Series{% endblock %}
 {% block admin_content %}
-<h3 class="h4 fw-bold mb-3">Series</h3>
+
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+  <h3 class="h4 fw-bold mb-0 d-flex align-items-center gap-2">
+    <span>📚 Series</span>
+    <span class="badge rounded-pill bg-pink fs-6" id="seriesVisibleCount">{{ rows | length }}</span>
+  </h3>
+  <div class="d-flex align-items-center gap-2 flex-wrap w-100 w-sm-auto">
+    <input id="seriesSearch" type="search"
+           class="form-control form-control-sm rounded-pill px-3 admin-search-input flex-grow-1"
+           placeholder="🔍 กรองชื่อ Series หรือ slug..." aria-label="กรอง Series">
+  </div>
+</div>
+
 <div class="table-glass-wrap">
   <div class="table-responsive">
-    <table class="table table-hover table-sm">
-      <thead><tr><th>#</th><th>ชื่อ</th><th>Slug</th><th>จำนวนเรื่อง</th></tr></thead>
+    <table class="table table-hover table-sm align-middle" id="seriesTable">
+      <thead>
+        <tr>
+          <th style="width:52px">#</th>
+          <th style="min-width:170px">ชื่อ Series</th>
+          <th>Slug</th>
+          <th class="text-center" style="width:110px">จำนวนเรื่อง</th>
+          <th class="text-end" style="width:80px">จัดการ</th>
+        </tr>
+      </thead>
       <tbody>
       {% for s, c in rows %}
-      <tr>
+      <tr class="series-row" data-search="{{ (s.name ~ ' ' ~ s.slug) | lower }}">
         <td class="text-muted">{{ s.id }}</td>
-        <td><a class="link-light text-decoration-none fw-semibold" href="{{ url_for('main.series', slug=s.slug) }}">{{ s.name }}</a></td>
-        <td class="text-muted small">{{ s.slug }}</td>
-        <td><span class="badge rounded-pill bg-pink">{{ c }}</span></td>
+        <td>
+          <a class="admin-link fw-semibold" href="{{ url_for('main.series', slug=s.slug) }}" target="_blank" rel="noopener">{{ s.name }}</a>
+        </td>
+        <td class="text-muted small text-break">{{ s.slug }}</td>
+        <td class="text-center"><span class="badge rounded-pill bg-pink">{{ c }}</span></td>
+        <td class="text-end text-nowrap">
+          <form class="d-inline" method="post" action="{{ url_for('admin.series_delete', sid=s.id) }}"
+                onsubmit="return confirm('ลบ Series {{ s.name | e }} จริงหรือไม่?')">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn btn-sm btn-outline-danger py-1 px-2" type="submit" title="ลบ Series">
+              <i class="bi bi-trash"></i>
+            </button>
+          </form>
+        </td>
       </tr>
       {% else %}
-      <tr><td colspan="4" class="text-center text-muted py-4">ยังไม่มี Series</td></tr>
+      <tr id="seriesEmptyInitial"><td colspan="5" class="text-center text-muted py-4">ยังไม่มี Series</td></tr>
       {% endfor %}
+      <tr id="seriesEmptyFilter" class="d-none">
+        <td colspan="5" class="text-center text-muted py-4">ไม่พบ Series ที่ตรงกับคำค้นหา</td>
+      </tr>
       </tbody>
     </table>
   </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const searchInput = document.getElementById('seriesSearch');
+  const countEl     = document.getElementById('seriesVisibleCount');
+  const emptyRow    = document.getElementById('seriesEmptyFilter');
+  const rows        = Array.from(document.querySelectorAll('.series-row'));
+
+  searchInput?.addEventListener('input', () => {
+    const q = searchInput.value.trim().toLowerCase();
+    let visible = 0;
+    rows.forEach(tr => {
+      const show = !q || (tr.dataset.search || '').includes(q);
+      tr.classList.toggle('d-none', !show);
+      if (show) visible++;
+    });
+    if (countEl) countEl.textContent = visible;
+    if (emptyRow && rows.length > 0) {
+      emptyRow.classList.toggle('d-none', visible > 0);
+    }
+  });
+})();
+</script>
 {% endblock %}

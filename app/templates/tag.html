@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import manga_card, pager %}
+{% from "_macros.html" import manga_card, pager with context %}
 {% block title %}{{ tag.name }} — DoujinHub{% endblock %}
 {% block content %}
 <div class="page-header-glass d-flex align-items-center justify-content-between flex-wrap gap-2">
@@ -13,7 +13,7 @@
 </div>
 
 <div class="manga-grid">
-  {% for m in pagination.items %}{{ manga_card(m) }}{% endfor %}
+  {% for m in pagination.items %}{{ manga_card(m, favorite_ids|default([])) }}{% endfor %}
 </div>
 {{ pager(pagination, 'main.genre' if kind=='genre' else 'main.artist', {'slug': tag.slug}) }}
 {% endblock %}

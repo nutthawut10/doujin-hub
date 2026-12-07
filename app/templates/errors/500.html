@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}500 เกิดข้อผิดพลาดของระบบ — DoujinHub{% endblock %}
+{% block content %}
+<div class="error-page-wrap">
+  <div class="error-glass-card">
+    <div class="error-icon-badge"><i class="bi bi-exclamation-triangle-fill"></i></div>
+    <div class="error-code">500</div>
+    <h1 class="h4 fw-bold mb-2">เกิดข้อผิดพลาดภายในเซิร์ฟเวอร์</h1>
+    <p class="text-muted small mb-4">
+      ระบบไม่สามารถประมวลผลคำขอได้ในขณะนี้ โปรดลองรีเฟรชหน้าใหม่อีกครั้งหรือกลับไปหน้าหลัก
+    </p>
+    <div class="d-flex justify-content-center gap-2 flex-wrap">
+      <button type="button" onclick="location.reload()" class="btn btn-glass rounded-pill px-4">
+        <i class="bi bi-arrow-clockwise me-1"></i>ลองอีกครั้ง
+      </button>
+      <a href="{{ url_for('main.index') }}" class="btn btn-pink rounded-pill px-4">
+        <i class="bi bi-house-door me-1"></i>กลับหน้าหลัก
+      </a>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,17 +1,31 @@
-{% macro manga_card(m) %}
-<a class="manga-card" href="{{ url_for('main.detail', slug=m.slug) }}">
-  <div class="cover-wrap">
-    <img loading="lazy" decoding="async"
-         src="{{ m.cover_url or url_for('static', filename='img/placeholder.svg') }}"
-         alt="{{ m.title }}" referrerpolicy="no-referrer">
-    <span class="badge page-badge"><i class="bi bi-images"></i> {{ m.page_count or 0 }}</span>
-    {% if m.views %}<span class="badge view-badge"><i class="bi bi-eye"></i> {{ m.views }}</span>{% endif %}
-  </div>
-  <div class="card-title-wrap">
-    <div class="card-title" title="{{ m.title }}">{{ m.title }}</div>
-    {% if m.artist %}<div class="card-sub"><i class="bi bi-person"></i> <span>{{ m.artist }}</span></div>{% endif %}
-  </div>
-</a>
+{% macro manga_card(m, favorite_ids=None) %}
+{% set favs = favorite_ids if favorite_ids is not none else (globals_favs if false else []) %}
+{% set is_fav = (m.id in favs) if favs else false %}
+<div class="manga-card" data-manga-card-id="{{ m.id }}">
+  {% if current_user is defined and current_user.is_authenticated %}
+  <button type="button"
+          class="fav-btn{% if is_fav %} is-favorited{% endif %}"
+          data-fav-id="{{ m.id }}"
+          aria-label="{{ 'นำออกจากรายการโปรด' if is_fav else 'เพิ่มในรายการโปรด' }}"
+          aria-pressed="{{ 'true' if is_fav else 'false' }}"
+          title="{{ 'นำออกจากรายการโปรด' if is_fav else 'เพิ่มในรายการโปรด' }}">
+    <i class="bi bi-heart{% if is_fav %}-fill{% endif %}"></i>
+  </button>
+  {% endif %}
+  <a class="manga-card-link" href="{{ url_for('main.detail', slug=m.slug) }}">
+    <div class="cover-wrap">
+      <img loading="lazy" decoding="async"
+           src="{{ m.cover_url or url_for('static', filename='img/placeholder.svg') }}"
+           alt="{{ m.title }}" referrerpolicy="no-referrer">
+      <span class="badge page-badge"><i class="bi bi-images"></i> {{ m.page_count or 0 }}</span>
+      {% if m.views %}<span class="badge view-badge"><i class="bi bi-eye"></i> {{ m.views }}</span>{% endif %}
+    </div>
+    <div class="card-title-wrap">
+      <div class="card-title" title="{{ m.title }}">{{ m.title }}</div>
+      {% if m.artist %}<div class="card-sub"><i class="bi bi-person"></i> <span>{{ m.artist }}</span></div>{% endif %}
+    </div>
+  </a>
+</div>
 {% endmacro %}
 
 {% macro pager(pagination, endpoint, args={}) %}

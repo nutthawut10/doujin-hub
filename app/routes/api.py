@@ -1,11 +1,11 @@
 from datetime import datetime, timedelta
-from flask import Blueprint, jsonify
+from flask import Blueprint, jsonify, request, url_for
 from flask_login import login_required, current_user
-from sqlalchemy import func
+from sqlalchemy import desc, func, or_
 
 from .. import build_health_payload
 from ..extensions import db
-from ..models import ViewLog, Manga, ScrapeLog, Tag
+from ..models import ViewLog, Manga, Page, ScrapeLog, Tag, Favorite, ReadingHistory
 
 bp = Blueprint("api", __name__)
 
@@ -92,3 +92,144 @@ def scrape_history():
     })
     resp.headers["Cache-Control"] = "private, max-age=30"
     return resp
+
+
+@bp.route("/favorites/<int:manga_id>", methods=["POST"])
+@login_required
+def toggle_favorite(manga_id):
+    manga = db.session.get(Manga, manga_id)
+    if not manga:
+        return jsonify({"error": "manga not found"}), 404
+
+    existing = Favorite.query.filter_by(
+        user_id=current_user.id, manga_id=manga_id
+    ).first()
+    if existing:
+        db.session.delete(existing)
+        favorited = False
+    else:
+        db.session.add(Favorite(user_id=current_user.id, manga_id=manga_id))
+        favorited = True
+
+    try:
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        return jsonify({"error": "failed to update favorite"}), 500
+
+    count = (
+        db.session.query(func.count(Favorite.id))
+        .filter(Favorite.manga_id == manga_id)
+        .scalar()
+        or 0
+    )
+    return jsonify({"favorited": favorited, "count": int(count)})
+
+
+@bp.route("/history/<int:manga_id>", methods=["POST"])
+@login_required
+def upsert_history(manga_id):
+    manga = db.session.get(Manga, manga_id)
+    if not manga:
+        return jsonify({"error": "manga not found"}), 404
+
+    data = request.get_json(silent=True) or {}
+    try:
+        page = int(data.get("page", 1))
+    except (TypeError, ValueError):
+        page = 1
+    if page < 1:
+        page = 1
+
+    total_pages = manga.page_count or 0
+    if total_pages <= 0:
+        total_pages = (
+            db.session.query(func.count(Page.id))
+            .filter(Page.manga_id == manga_id)
+            .scalar()
+            or 0
+        )
+    if total_pages > 0 and page > total_pages:
+        page = total_pages
+
+    hist = ReadingHistory.query.filter_by(
+        user_id=current_user.id, manga_id=manga_id
+    ).first()
+    if hist:
+        hist.page_number = page
+        hist.total_pages = total_pages
+        hist.updated_at = datetime.utcnow()
+    else:
+        db.session.add(
+            ReadingHistory(
+                user_id=current_user.id,
+                manga_id=manga_id,
+                page_number=page,
+                total_pages=total_pages,
+                updated_at=datetime.utcnow(),
+            )
+        )
+
+    try:
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        return jsonify({"error": "failed to save history"}), 500
+
+    return jsonify({"ok": True, "page": page})
+
+
+@bp.route("/history/<int:manga_id>/delete", methods=["POST"])
+@login_required
+def delete_history(manga_id):
+    ReadingHistory.query.filter_by(
+        user_id=current_user.id, manga_id=manga_id
+    ).delete(synchronize_session=False)
+    db.session.commit()
+    return jsonify({"ok": True})
+
+
+@bp.route("/history/clear", methods=["POST"])
+@login_required
+def clear_history():
+    ReadingHistory.query.filter_by(user_id=current_user.id).delete(
+        synchronize_session=False
+    )
+    db.session.commit()
+    return jsonify({"ok": True})
+
+
+@bp.route("/search")
+@login_required
+def quick_search():
+    q = (request.args.get("q") or "").strip()
+    if not q:
+        return jsonify({"results": []})
+
+    like = f"%{q}%"
+    items = (
+        Manga.query.filter(
+            Manga.is_published == True,  # noqa: E712
+            or_(
+                Manga.title.ilike(like),
+                Manga.artist.ilike(like),
+                Manga.parody.ilike(like),
+            ),
+        )
+        .order_by(desc(Manga.views), desc(Manga.id))
+        .limit(8)
+        .all()
+    )
+    results = [
+        {
+            "id": m.id,
+            "slug": m.slug,
+            "title": m.title,
+            "cover_url": m.cover_url or "",
+            "page_count": m.page_count or 0,
+            "artist": m.artist or "",
+            "url": url_for("main.detail", slug=m.slug),
+        }
+        for m in items
+    ]
+    return jsonify({"results": results})

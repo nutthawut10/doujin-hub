@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import manga_card %}
+{% from "_macros.html" import manga_card with context %}
 {% block title %}{{ manga.title }} — DoujinHub{% endblock %}
 {% block content %}
 
@@ -11,10 +11,36 @@
       <img loading="eager" decoding="async" referrerpolicy="no-referrer"
            src="{{ manga.cover_url or url_for('static', filename='img/placeholder.svg') }}"
            alt="{{ manga.title }}">
-      <a class="btn btn-pink detail-read-btn w-100 mt-2 mt-md-3 rounded-pill d-flex align-items-center justify-content-center gap-2"
-         href="{{ url_for('reader.read', slug=manga.slug) }}">
-        <i class="bi bi-book-open-fill"></i> เริ่มอ่าน
-      </a>
+      <div class="detail-cta-group mt-2 mt-md-3">
+        {% if last_page and last_page > 1 %}
+          <a class="btn btn-pink detail-read-btn rounded-pill flex-grow-1 d-flex align-items-center justify-content-center gap-2"
+             href="{{ url_for('reader.read', slug=manga.slug, page_num=last_page) }}">
+            <i class="bi bi-play-circle-fill"></i> อ่านต่อหน้า {{ last_page }}
+          </a>
+        {% else %}
+          <a class="btn btn-pink detail-read-btn rounded-pill flex-grow-1 d-flex align-items-center justify-content-center gap-2"
+             href="{{ url_for('reader.read', slug=manga.slug) }}">
+            <i class="bi bi-book-open-fill"></i> เริ่มอ่าน
+          </a>
+        {% endif %}
+
+        {% if current_user.is_authenticated %}
+          <button type="button"
+                  class="btn btn-glass detail-fav-btn rounded-pill{% if is_favorited %} is-favorited{% endif %}"
+                  data-fav-id="{{ manga.id }}"
+                  aria-pressed="{{ 'true' if is_favorited else 'false' }}"
+                  aria-label="{{ 'นำออกจากรายการโปรด' if is_favorited else 'เพิ่มในรายการโปรด' }}"
+                  title="{{ 'นำออกจากรายการโปรด' if is_favorited else 'เพิ่มในรายการโปรด' }}">
+            <i class="bi bi-heart{% if is_favorited %}-fill{% endif %}"></i>
+          </button>
+        {% endif %}
+      </div>
+      {% if last_page and last_page > 1 %}
+        <a class="btn btn-glass btn-sm w-100 mt-2 rounded-pill d-flex align-items-center justify-content-center gap-1"
+           href="{{ url_for('reader.read', slug=manga.slug, page_num=1) }}">
+          <i class="bi bi-arrow-counterclockwise"></i> เริ่มอ่านตั้งแต่หน้า 1
+        </a>
+      {% endif %}
     </div>
   </div>
 
@@ -29,6 +55,9 @@
       <span class="stat-pill"><i class="bi bi-eye"></i> {{ manga.views or 0 }} วิว</span>
       {% if manga.posted_at %}
         <span class="stat-pill"><i class="bi bi-calendar3"></i> {{ manga.posted_at.strftime('%d %b %Y') }}</span>
+      {% endif %}
+      {% if last_page %}
+        <span class="stat-pill"><i class="bi bi-bookmark-check text-pink"></i> อ่านถึงหน้า {{ last_page }}</span>
       {% endif %}
     </div>
 
@@ -106,7 +135,7 @@
 <section class="mt-4 mt-md-5">
   <h6 class="section-title mb-2 mb-md-3">เรื่องที่เกี่ยวข้อง</h6>
   <div class="manga-grid">
-    {% for m in related %}{{ manga_card(m) }}{% endfor %}
+    {% for m in related %}{{ manga_card(m, favorite_ids|default([])) }}{% endfor %}
   </div>
 </section>
 {% endif %}

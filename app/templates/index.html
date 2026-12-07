@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import manga_card, pager %}
+{% from "_macros.html" import manga_card, pager with context %}
 {% block title %}DoujinHub — อ่านโดจินออนไลน์{% endblock %}
 {% block content %}
 
@@ -12,23 +12,66 @@
       </h1>
       <p class="lead mb-0 d-none d-sm-block">อ่านโดจินออนไลน์ ภาพชัด โหลดไว อัปเดตล่าสุดทุกชั่วโมง</p>
     </div>
-    <div class="segmented-control" role="tablist" aria-label="เรียงลำดับ">
-      <a class="sort-pill {% if sort=='new' %}active{% endif %}"
-         href="{{ url_for('main.index', sort='new') }}">
-        <i class="bi bi-clock-history"></i> ใหม่ล่าสุด
-      </a>
-      <a class="sort-pill {% if sort=='popular' %}active{% endif %}"
-         href="{{ url_for('main.index', sort='popular') }}">
-        <i class="bi bi-fire"></i> ยอดนิยม
+    <div class="d-flex flex-wrap align-items-center gap-2 hero-actions">
+      <div class="segmented-control" role="tablist" aria-label="เรียงลำดับ">
+        <a class="sort-pill {% if sort=='new' %}active{% endif %}"
+           href="{{ url_for('main.index', sort='new') }}">
+          <i class="bi bi-clock-history"></i> ใหม่ล่าสุด
+        </a>
+        <a class="sort-pill {% if sort=='popular' %}active{% endif %}"
+           href="{{ url_for('main.index', sort='popular') }}">
+          <i class="bi bi-fire"></i> ยอดนิยม
+        </a>
+      </div>
+      <a class="btn btn-glass random-pill-btn rounded-pill"
+         href="{{ url_for('main.random_manga') }}"
+         title="สุ่มเรื่องให้อ่านทันที">
+        <i class="bi bi-shuffle text-pink"></i>
+        <span>สุ่มเรื่อง</span>
       </a>
     </div>
   </div>
 </section>
 
+{# ── Continue Reading Horizontal Strip ──────────────── #}
+{% if continue_reading %}
+<section class="mb-3 mb-md-4 continue-section">
+  <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+    <h2 class="section-title mb-0">อ่านต่อ</h2>
+    <a href="{{ url_for('main.history') }}" class="continue-more-link">
+      ดูทั้งหมด <i class="bi bi-chevron-right"></i>
+    </a>
+  </div>
+  <div class="continue-strip">
+    {% for h in continue_reading %}
+      {% if h.manga %}
+        {% set total_p = h.total_pages or h.manga.page_count or 1 %}
+        {% set pct = ((h.page_number / total_p) * 100)|round|int %}
+        {% if pct > 100 %}{% set pct = 100 %}{% endif %}
+        <a class="continue-card" href="{{ url_for('reader.read', slug=h.manga.slug, page_num=h.page_number) }}">
+          <div class="continue-thumb">
+            <img loading="lazy" decoding="async" referrerpolicy="no-referrer"
+                 src="{{ h.manga.cover_url or url_for('static', filename='img/placeholder.svg') }}"
+                 alt="{{ h.manga.title }}">
+            <span class="continue-page-pill">หน้า {{ h.page_number }}/{{ total_p }}</span>
+          </div>
+          <div class="continue-info">
+            <div class="continue-title" title="{{ h.manga.title }}">{{ h.manga.title }}</div>
+            <div class="continue-progress-track" aria-label="ความคืบหน้า {{ pct }}%">
+              <div class="continue-progress-fill" style="width: {{ pct }}%"></div>
+            </div>
+          </div>
+        </a>
+      {% endif %}
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
 {# ── Adaptive Manga Grid ────────────────────────────── #}
 {% if pagination.items %}
 <div class="manga-grid">
-  {% for m in pagination.items %}{{ manga_card(m) }}{% endfor %}
+  {% for m in pagination.items %}{{ manga_card(m, favorite_ids|default([])) }}{% endfor %}
 </div>
 {{ pager(pagination, 'main.index', {'sort': sort}) }}
 {% else %}

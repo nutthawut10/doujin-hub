@@ -1,29 +1,124 @@
 {% extends "admin/_layout.html" %}
-{% block title %}Tags{% endblock %}
+{% block title %}Tags / Genres{% endblock %}
 {% block admin_content %}
-<h3 class="h4 fw-bold mb-3">Tags / Genres / Artists</h3>
+
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+  <h3 class="h4 fw-bold mb-0 d-flex align-items-center gap-2">
+    <span>🏷️ Tags / Genres / Artists</span>
+    <span class="badge rounded-pill bg-pink fs-6" id="tagVisibleCount">{{ rows | length }}</span>
+  </h3>
+  <div class="d-flex align-items-center gap-2 flex-wrap w-100 w-sm-auto">
+    <input id="tagSearch" type="search"
+           class="form-control form-control-sm rounded-pill px-3 admin-search-input flex-grow-1"
+           placeholder="🔍 กรองชื่อ หรือ slug..." aria-label="กรอง Tags">
+  </div>
+</div>
+
+{# ── Type Filter Pills ── #}
+<div class="d-flex flex-wrap gap-2 mb-3">
+  <div class="segmented-control flex-wrap" id="tagTypeFilter">
+    <button type="button" class="sort-pill active" data-type="all">ทั้งหมด</button>
+    <button type="button" class="sort-pill" data-type="genre">Genre</button>
+    <button type="button" class="sort-pill" data-type="artist">Artist</button>
+    <button type="button" class="sort-pill" data-type="other">อื่นๆ</button>
+  </div>
+</div>
+
 <div class="table-glass-wrap">
   <div class="table-responsive">
-    <table class="table table-hover table-sm">
-      <thead><tr><th>#</th><th>ประเภท</th><th>ชื่อ</th><th>Slug</th><th>จำนวน</th></tr></thead>
+    <table class="table table-hover table-sm align-middle" id="tagsTable">
+      <thead>
+        <tr>
+          <th style="width:52px">#</th>
+          <th style="width:100px">ประเภท</th>
+          <th style="min-width:160px">ชื่อ</th>
+          <th>Slug</th>
+          <th class="text-center" style="width:90px">จำนวน</th>
+          <th class="text-end" style="width:80px">จัดการ</th>
+        </tr>
+      </thead>
       <tbody>
       {% for t, c in rows %}
-      <tr>
+      <tr class="tag-row"
+          data-type="{{ t.type if t.type in ('genre','artist') else 'other' }}"
+          data-search="{{ (t.name ~ ' ' ~ t.slug ~ ' ' ~ t.type) | lower }}">
         <td class="text-muted">{{ t.id }}</td>
-        <td><span class="badge rounded-pill bg-secondary">{{ t.type }}</span></td>
         <td>
-          {% if t.type=='genre' %}<a class="link-light text-decoration-none fw-semibold" href="{{ url_for('main.genre', slug=t.slug) }}">{{ t.name }}</a>
-          {% elif t.type=='artist' %}<a class="link-light text-decoration-none fw-semibold" href="{{ url_for('main.artist', slug=t.slug) }}">{{ t.name }}</a>
-          {% else %}{{ t.name }}{% endif %}
+          {% if t.type == 'genre' %}
+            <span class="badge rounded-pill bg-primary">genre</span>
+          {% elif t.type == 'artist' %}
+            <span class="badge rounded-pill bg-info text-dark">artist</span>
+          {% else %}
+            <span class="badge rounded-pill bg-secondary">{{ t.type }}</span>
+          {% endif %}
         </td>
-        <td class="text-muted small">{{ t.slug }}</td>
-        <td><span class="badge rounded-pill bg-pink">{{ c }}</span></td>
+        <td>
+          {% if t.type == 'genre' %}
+            <a class="admin-link fw-semibold" href="{{ url_for('main.genre', slug=t.slug) }}" target="_blank" rel="noopener">{{ t.name }}</a>
+          {% elif t.type == 'artist' %}
+            <a class="admin-link fw-semibold" href="{{ url_for('main.artist', slug=t.slug) }}" target="_blank" rel="noopener">{{ t.name }}</a>
+          {% else %}
+            <span class="fw-semibold">{{ t.name }}</span>
+          {% endif %}
+        </td>
+        <td class="text-muted small text-break">{{ t.slug }}</td>
+        <td class="text-center"><span class="badge rounded-pill bg-pink">{{ c }}</span></td>
+        <td class="text-end text-nowrap">
+          <form class="d-inline" method="post" action="{{ url_for('admin.tag_delete', tid=t.id) }}"
+                onsubmit="return confirm('ลบแท็ก {{ t.name | e }} จริงหรือไม่?')">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn btn-sm btn-outline-danger py-1 px-2" type="submit" title="ลบแท็ก">
+              <i class="bi bi-trash"></i>
+            </button>
+          </form>
+        </td>
       </tr>
       {% else %}
-      <tr><td colspan="5" class="text-center text-muted py-4">ยังไม่มี Tags</td></tr>
+      <tr id="tagsEmptyInitial"><td colspan="6" class="text-center text-muted py-4">ยังไม่มี Tags</td></tr>
       {% endfor %}
+      <tr id="tagsEmptyFilter" class="d-none">
+        <td colspan="6" class="text-center text-muted py-4">ไม่พบแท็กที่ตรงกับคำค้นหา</td>
+      </tr>
       </tbody>
     </table>
   </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const searchInput = document.getElementById('tagSearch');
+  const filterWrap  = document.getElementById('tagTypeFilter');
+  const countEl     = document.getElementById('tagVisibleCount');
+  const emptyRow    = document.getElementById('tagsEmptyFilter');
+  const rows        = Array.from(document.querySelectorAll('.tag-row'));
+  let activeType    = 'all';
+
+  function applyFilter() {
+    const q = (searchInput?.value || '').trim().toLowerCase();
+    let visible = 0;
+    rows.forEach(tr => {
+      const matchType = activeType === 'all' || tr.dataset.type === activeType;
+      const matchText = !q || (tr.dataset.search || '').includes(q);
+      const show = matchType && matchText;
+      tr.classList.toggle('d-none', !show);
+      if (show) visible++;
+    });
+    if (countEl) countEl.textContent = visible;
+    if (emptyRow && rows.length > 0) {
+      emptyRow.classList.toggle('d-none', visible > 0);
+    }
+  }
+
+  searchInput?.addEventListener('input', applyFilter);
+  filterWrap?.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-type]');
+    if (!btn) return;
+    activeType = btn.dataset.type;
+    filterWrap.querySelectorAll('button').forEach(b => b.classList.toggle('active', b === btn));
+    applyFilter();
+  });
+})();
+</script>
 {% endblock %}

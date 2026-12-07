@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}ประวัติการอ่าน — DoujinHub{% endblock %}
+{% block content %}
+<div class="page-header-glass d-flex flex-wrap align-items-center justify-content-between gap-2">
+  <div>
+    <h1 class="h4 fw-bold mb-1"><i class="bi bi-clock-history text-pink me-2"></i>ประวัติการอ่าน</h1>
+    <p class="text-muted small mb-0">กลับมาอ่านต่อจากหน้าที่ค้างไว้ได้ทันที</p>
+  </div>
+  <div class="d-flex align-items-center gap-2 flex-wrap">
+    <span class="stat-pill"><i class="bi bi-book text-pink"></i> <span id="historyTotalCount">{{ items|length }}</span> เรื่อง</span>
+    {% if items %}
+    <button type="button" id="clearHistoryBtn" class="btn btn-sm btn-glass rounded-pill px-3 text-danger">
+      <i class="bi bi-trash3 me-1"></i>ล้างประวัติทั้งหมด
+    </button>
+    {% endif %}
+  </div>
+</div>
+
+{% if items %}
+<div class="history-grid" id="historyGrid">
+  {% for h in items %}
+    {% if h.manga %}
+      {% set total_p = h.total_pages or h.manga.page_count or 1 %}
+      {% set pct = ((h.page_number / total_p) * 100)|round|int %}
+      {% if pct > 100 %}{% set pct = 100 %}{% endif %}
+      <div class="history-card" data-history-item="{{ h.manga.id }}">
+        <a class="history-cover" href="{{ url_for('reader.read', slug=h.manga.slug, page_num=h.page_number) }}">
+          <img loading="lazy" decoding="async" referrerpolicy="no-referrer"
+               src="{{ h.manga.cover_url or url_for('static', filename='img/placeholder.svg') }}"
+               alt="{{ h.manga.title }}">
+        </a>
+        <div class="history-body">
+          <div class="d-flex align-items-start justify-content-between gap-2">
+            <a class="history-title" href="{{ url_for('main.detail', slug=h.manga.slug) }}" title="{{ h.manga.title }}">
+              {{ h.manga.title }}
+            </a>
+            <button type="button"
+                    class="history-del-btn"
+                    data-history-delete="{{ h.manga.id }}"
+                    title="ลบออกจากประวัติ"
+                    aria-label="ลบออกจากประวัติ">
+              <i class="bi bi-x-lg"></i>
+            </button>
+          </div>
+
+          <div class="history-meta">
+            {% if h.manga.artist %}
+              <span class="text-truncate"><i class="bi bi-person me-1"></i>{{ h.manga.artist }}</span>
+            {% endif %}
+            {% if h.updated_at %}
+              <span><i class="bi bi-clock me-1"></i>{{ h.updated_at.strftime('%d %b %Y %H:%M') }}</span>
+            {% endif %}
+          </div>
+
+          <div class="history-progress-wrap">
+            <div class="d-flex justify-content-between align-items-center small mb-1">
+              <span class="text-muted">หน้า {{ h.page_number }} / {{ total_p }}</span>
+              <span class="fw-semibold text-pink">{{ pct }}%</span>
+            </div>
+            <div class="continue-progress-track">
+              <div class="continue-progress-fill" style="width: {{ pct }}%"></div>
+            </div>
+          </div>
+
+          <div class="mt-auto pt-2 d-flex align-items-center gap-2">
+            <a class="btn btn-sm btn-pink rounded-pill px-3 flex-grow-1"
+               href="{{ url_for('reader.read', slug=h.manga.slug, page_num=h.page_number) }}">
+              <i class="bi bi-play-fill me-1"></i>อ่านต่อหน้า {{ h.page_number }}
+            </a>
+            <a class="btn btn-sm btn-glass rounded-pill px-2"
+               href="{{ url_for('main.detail', slug=h.manga.slug) }}"
+               title="ดูรายละเอียด">
+              <i class="bi bi-info-circle"></i>
+            </a>
+          </div>
+        </div>
+      </div>
+    {% endif %}
+  {% endfor %}
+</div>
+{% endif %}
+
+<div id="historyEmptyState" class="page-header-glass text-center py-5" {% if items %}hidden{% endif %}>
+  <i class="bi bi-clock-history" style="font-size:3.2rem;opacity:.32;display:block;margin-bottom:.75rem"></i>
+  <h2 class="h5 fw-bold mb-1">ยังไม่มีประวัติการอ่าน</h2>
+  <p class="text-muted small mb-3">เมื่อคุณเริ่มอ่านเรื่องใด ระบบจะบันทึกหน้าล่าสุดให้อัตโนมัติ</p>
+  <a href="{{ url_for('main.index') }}" class="btn btn-pink rounded-pill px-4">
+    <i class="bi bi-house-door me-1"></i>ไปหน้าหลัก
+  </a>
+</div>
+{% endblock %}

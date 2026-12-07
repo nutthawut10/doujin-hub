@@ -1,7 +1,7 @@
 import os
 import time
 from types import SimpleNamespace
-from flask import Flask, jsonify, redirect, request, url_for
+from flask import Flask, g, jsonify, redirect, render_template, request, url_for
 from flask_login import current_user
 from sqlalchemy import func, text
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -94,7 +94,7 @@ def create_app(config_class=Config):
     login_manager.init_app(app)
     csrf.init_app(app)
 
-    from .models import User, Tag
+    from .models import User, Tag, Favorite, ReadingHistory  # noqa: F401
 
     @login_manager.user_loader
     def load_user(uid):
@@ -194,8 +194,44 @@ def create_app(config_class=Config):
                 ]
                 _TOP_TAGS_CACHE["ts"] = now
             except Exception:
-                return {"top_tags": _TOP_TAGS_CACHE["data"]}
-        return {"top_tags": _TOP_TAGS_CACHE["data"]}
+                pass
+
+        fav_ids = getattr(g, "_favorite_ids", None)
+        if fav_ids is None:
+            fav_ids = set()
+            if current_user.is_authenticated:
+                try:
+                    fav_rows = (
+                        db.session.query(Favorite.manga_id)
+                        .filter(Favorite.user_id == current_user.id)
+                        .all()
+                    )
+                    fav_ids = {r[0] for r in fav_rows}
+                except Exception:
+                    fav_ids = set()
+            g._favorite_ids = fav_ids
+
+        return {"top_tags": _TOP_TAGS_CACHE["data"], "favorite_ids": fav_ids}
+
+    # Custom error handlers
+    @app.errorhandler(403)
+    def forbidden_error(error):
+        if request.path.startswith("/api/") or request.path == "/api":
+            return jsonify({"error": "forbidden"}), 403
+        return render_template("errors/403.html"), 403
+
+    @app.errorhandler(404)
+    def not_found_error(error):
+        if request.path.startswith("/api/") or request.path == "/api":
+            return jsonify({"error": "not found"}), 404
+        return render_template("errors/404.html"), 404
+
+    @app.errorhandler(500)
+    def internal_error(error):
+        db.session.rollback()
+        if request.path.startswith("/api/") or request.path == "/api":
+            return jsonify({"error": "internal server error"}), 500
+        return render_template("errors/500.html"), 500
 
     # Ensure configured admin user exists on startup (non-fatal if DB unavailable)
     if app.config.get("ADMIN_PASSWORD"):

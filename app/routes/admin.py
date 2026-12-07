@@ -9,7 +9,19 @@ from flask_login import login_required, current_user
 from sqlalchemy import desc, func
 
 from ..extensions import db
-from ..models import Manga, Page, Tag, Series, User, ScrapeLog, SourceLink
+from ..models import (
+    Manga,
+    Page,
+    Tag,
+    Series,
+    User,
+    ScrapeLog,
+    SourceLink,
+    Favorite,
+    ReadingHistory,
+    ViewLog,
+    manga_tags,
+)
 from ..scraper.miku import (
     run_scrape,
     crawl_all_links,
@@ -65,6 +77,14 @@ def dashboard():
         "genres": db.session.query(func.count(Tag.id)).filter(Tag.type == "genre").scalar() or 0,
         "series": db.session.query(func.count(Series.id)).scalar() or 0,
         "views_total": views_total,
+        "users": db.session.query(func.count(User.id)).scalar() or 0,
+        "favorites": db.session.query(func.count(Favorite.id)).scalar() or 0,
+        "source_pending": (
+            db.session.query(func.count(SourceLink.id))
+            .filter(SourceLink.status == "pending")
+            .scalar()
+            or 0
+        ),
     }
     recent = Manga.query.order_by(desc(Manga.created_at)).limit(8).all()
     last_scrapes = ScrapeLog.query.order_by(desc(ScrapeLog.started_at)).limit(5).all()
@@ -77,8 +97,16 @@ def manga_list():
     page = request.args.get("page", 1, type=int)
     q = (request.args.get("q") or "").strip()
     sort = request.args.get("sort", "newest_db")  # newest_db | oldest_db | newest_site | oldest_site | views | pages
+    status = request.args.get("status", "all")  # all | published | hidden
 
     query = Manga.query
+    if status == "published":
+        query = query.filter(Manga.is_published == True)  # noqa: E712
+    elif status == "hidden":
+        query = query.filter(Manga.is_published == False)  # noqa: E712
+    else:
+        status = "all"
+
     if q:
         query = query.filter(Manga.title.ilike(f"%{q}%"))
 
@@ -92,7 +120,46 @@ def manga_list():
     }
     query = query.order_by(sort_map.get(sort, desc(Manga.created_at)))
     pagination = query.paginate(page=page, per_page=25, error_out=False)
-    return render_template("admin/manga.html", pagination=pagination, q=q, sort=sort)
+    return render_template("admin/manga.html", pagination=pagination, q=q, sort=sort, status=status)
+
+
+@bp.route("/manga/bulk", methods=["POST"])
+@admin_required
+def manga_bulk():
+    action = (request.form.get("action") or "").strip()
+    ids = [int(x) for x in request.form.getlist("ids") if str(x).isdigit()]
+    if not ids:
+        flash("ไม่ได้เลือกรายการใด ๆ", "warning")
+        return redirect(url_for("admin.manga_list"))
+
+    if action == "publish":
+        count = Manga.query.filter(Manga.id.in_(ids)).update(
+            {Manga.is_published: True}, synchronize_session=False
+        )
+        db.session.commit()
+        flash(f"เผยแพร่แล้ว {count} เรื่อง", "success")
+    elif action == "unpublish":
+        count = Manga.query.filter(Manga.id.in_(ids)).update(
+            {Manga.is_published: False}, synchronize_session=False
+        )
+        db.session.commit()
+        flash(f"ซ่อนแล้ว {count} เรื่อง", "success")
+    elif action == "delete":
+        SourceLink.query.filter(SourceLink.manga_id.in_(ids)).update(
+            {SourceLink.manga_id: None}, synchronize_session=False
+        )
+        ViewLog.query.filter(ViewLog.manga_id.in_(ids)).delete(synchronize_session=False)
+        Favorite.query.filter(Favorite.manga_id.in_(ids)).delete(synchronize_session=False)
+        ReadingHistory.query.filter(ReadingHistory.manga_id.in_(ids)).delete(synchronize_session=False)
+        Page.query.filter(Page.manga_id.in_(ids)).delete(synchronize_session=False)
+        db.session.execute(manga_tags.delete().where(manga_tags.c.manga_id.in_(ids)))
+        count = Manga.query.filter(Manga.id.in_(ids)).delete(synchronize_session=False)
+        db.session.commit()
+        flash(f"ลบแล้ว {count} เรื่อง", "success")
+    else:
+        flash("ไม่รู้จักคำสั่งที่เลือก", "warning")
+
+    return redirect(url_for("admin.manga_list"))
 
 
 @bp.route("/manga/<int:mid>/edit", methods=["GET", "POST"])
@@ -115,6 +182,13 @@ def manga_edit(mid):
 @admin_required
 def manga_delete(mid):
     m = Manga.query.get_or_404(mid)
+    SourceLink.query.filter_by(manga_id=mid).update(
+        {SourceLink.manga_id: None}, synchronize_session=False
+    )
+    ViewLog.query.filter_by(manga_id=mid).delete(synchronize_session=False)
+    Favorite.query.filter_by(manga_id=mid).delete(synchronize_session=False)
+    ReadingHistory.query.filter_by(manga_id=mid).delete(synchronize_session=False)
+    db.session.execute(manga_tags.delete().where(manga_tags.c.manga_id == mid))
     db.session.delete(m)
     db.session.commit()
     flash("ลบเรื่องเรียบร้อย", "success")
@@ -221,7 +295,7 @@ def scraper():
                 try:
                     set_progress(is_running=False)
                     db.session.execute(_text("SET FOREIGN_KEY_CHECKS=0"))
-                    for _t in ["view_logs", "manga_tags", "pages", "manga",
+                    for _t in ["favorites", "reading_history", "view_logs", "manga_tags", "pages", "manga",
                                "source_links", "tags", "series", "scrape_logs"]:
                         db.session.execute(_text(f"TRUNCATE TABLE `{_t}`"))
                     db.session.execute(_text("SET FOREIGN_KEY_CHECKS=1"))
@@ -293,6 +367,18 @@ def tags():
     return render_template("admin/tags.html", rows=rows)
 
 
+@bp.route("/tags/<int:tid>/delete", methods=["POST"])
+@admin_required
+def tag_delete(tid):
+    tag = Tag.query.get_or_404(tid)
+    name = tag.name
+    db.session.execute(manga_tags.delete().where(manga_tags.c.tag_id == tid))
+    db.session.delete(tag)
+    db.session.commit()
+    flash(f"ลบแท็ก '{name}' แล้ว", "success")
+    return redirect(url_for("admin.tags"))
+
+
 @bp.route("/series")
 @admin_required
 def series_list():
@@ -304,6 +390,20 @@ def series_list():
         .all()
     )
     return render_template("admin/series.html", rows=rows)
+
+
+@bp.route("/series/<int:sid>/delete", methods=["POST"])
+@admin_required
+def series_delete(sid):
+    s = Series.query.get_or_404(sid)
+    name = s.name
+    Manga.query.filter_by(series_id=sid).update(
+        {Manga.series_id: None}, synchronize_session=False
+    )
+    db.session.delete(s)
+    db.session.commit()
+    flash(f"ลบซีรีส์ '{name}' แล้ว", "success")
+    return redirect(url_for("admin.series_list"))
 
 
 # -------- Users --------
@@ -330,6 +430,20 @@ def users():
     return render_template("admin/users.html", rows=rows)
 
 
+@bp.route("/users/<int:uid>/toggle-admin", methods=["POST"])
+@admin_required
+def user_toggle_admin(uid):
+    if uid == current_user.id:
+        flash("ไม่สามารถเปลี่ยนสิทธิ์แอดมินของบัญชีตัวเองได้", "danger")
+    else:
+        u = User.query.get_or_404(uid)
+        u.is_admin = not bool(u.is_admin)
+        db.session.commit()
+        role_label = "Admin" if u.is_admin else "User"
+        flash(f"เปลี่ยนสิทธิ์ {u.username} เป็น {role_label} แล้ว", "success")
+    return redirect(url_for("admin.users"))
+
+
 @bp.route("/users/<int:uid>/delete", methods=["POST"])
 @admin_required
 def user_delete(uid):
@@ -337,6 +451,8 @@ def user_delete(uid):
         flash("ลบบัญชีตัวเองไม่ได้", "danger")
     else:
         u = User.query.get_or_404(uid)
+        Favorite.query.filter_by(user_id=uid).delete(synchronize_session=False)
+        ReadingHistory.query.filter_by(user_id=uid).delete(synchronize_session=False)
         db.session.delete(u)
         db.session.commit()
         flash("ลบผู้ใช้แล้ว", "success")

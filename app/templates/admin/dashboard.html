@@ -2,122 +2,394 @@
 {% block title %}Dashboard{% endblock %}
 {% block admin_content %}
 
-{# ── Stats ── #}
-<div class="row g-3 mb-4">
-  <div class="col-6 col-md-3">
-    <div class="stat-card">
-      <div class="stat-label">เรื่องทั้งหมด</div>
-      <div class="stat-value count" data-target="{{ stats.manga }}">0</div>
-      <i class="bi bi-book stat-icon"></i>
-    </div>
+{# ── KPI Stats Grid (2-col mobile -> 4-col desktop) ── #}
+<div class="row g-2 g-sm-3 mb-4">
+  <div class="col-6 col-md-4 col-xl-3">
+    <a href="{{ url_for('admin.manga_list') }}" class="text-decoration-none d-block h-100">
+      <div class="stat-card h-100">
+        <div class="stat-label">เรื่องทั้งหมด</div>
+        <div class="stat-value count" data-target="{{ stats.manga | default(0) }}">0</div>
+        <i class="bi bi-book stat-icon"></i>
+      </div>
+    </a>
   </div>
-  <div class="col-6 col-md-3">
-    <div class="stat-card">
+  <div class="col-6 col-md-4 col-xl-3">
+    <div class="stat-card h-100">
       <div class="stat-label">หน้าทั้งหมด</div>
-      <div class="stat-value count" data-target="{{ stats.pages }}">0</div>
+      <div class="stat-value count" data-target="{{ stats.pages | default(0) }}">0</div>
       <i class="bi bi-images stat-icon"></i>
     </div>
   </div>
-  <div class="col-6 col-md-3">
-    <div class="stat-card">
-      <div class="stat-label">หมวดหมู่</div>
-      <div class="stat-value count" data-target="{{ stats.genres }}">0</div>
-      <i class="bi bi-tags stat-icon"></i>
+  <div class="col-6 col-md-4 col-xl-3">
+    <div class="stat-card h-100">
+      <div class="stat-label">ยอดวิวรวม</div>
+      <div class="stat-value count" data-target="{{ stats.views_total | default(0) }}">0</div>
+      <i class="bi bi-eye stat-icon"></i>
     </div>
   </div>
-  <div class="col-6 col-md-3">
-    <div class="stat-card">
-      <div class="stat-label">Series</div>
-      <div class="stat-value count" data-target="{{ stats.series }}">0</div>
-      <i class="bi bi-collection stat-icon"></i>
+  <div class="col-6 col-md-4 col-xl-3">
+    <a href="{{ url_for('admin.users') }}" class="text-decoration-none d-block h-100">
+      <div class="stat-card h-100">
+        <div class="stat-label">ผู้ใช้งาน</div>
+        <div class="stat-value count" data-target="{{ stats.users | default(0) }}">0</div>
+        <i class="bi bi-people stat-icon"></i>
+      </div>
+    </a>
+  </div>
+  <div class="col-6 col-md-4 col-xl-3">
+    <div class="stat-card h-100">
+      <div class="stat-label">รายการโปรด</div>
+      <div class="stat-value count" data-target="{{ stats.favorites | default(0) }}">0</div>
+      <i class="bi bi-heart-fill stat-icon"></i>
     </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl-3">
+    <a href="{{ url_for('admin.scraper', status='pending') }}" class="text-decoration-none d-block h-100">
+      <div class="stat-card h-100">
+        <div class="stat-label">คิวรอดึงข้อมูล</div>
+        <div class="stat-value {% if (stats.source_pending | default(0)) > 0 %}text-warning{% endif %} count"
+             data-target="{{ stats.source_pending | default(0) }}">0</div>
+        <i class="bi bi-hourglass-split stat-icon"></i>
+      </div>
+    </a>
+  </div>
+  <div class="col-6 col-md-4 col-xl-3">
+    <a href="{{ url_for('admin.tags') }}" class="text-decoration-none d-block h-100">
+      <div class="stat-card h-100">
+        <div class="stat-label">หมวดหมู่</div>
+        <div class="stat-value count" data-target="{{ stats.genres | default(0) }}">0</div>
+        <i class="bi bi-tags stat-icon"></i>
+      </div>
+    </a>
+  </div>
+  <div class="col-6 col-md-4 col-xl-3">
+    <a href="{{ url_for('admin.series_list') }}" class="text-decoration-none d-block h-100">
+      <div class="stat-card h-100">
+        <div class="stat-label">Series</div>
+        <div class="stat-value count" data-target="{{ stats.series | default(0) }}">0</div>
+        <i class="bi bi-collection stat-icon"></i>
+      </div>
+    </a>
   </div>
 </div>
 
-{# ── Charts ── #}
-<div class="row g-3">
+{# ── Analytics Charts ── #}
+<div class="row g-3 mb-4">
   <div class="col-12 col-xl-7">
-    <div class="chart-card">
+    <div class="chart-card h-100">
       <h6>วิวรายวัน (14 วัน)</h6>
-      <div style="position:relative;height:260px"><canvas id="chartViews"></canvas></div>
+      <div style="position:relative;height:250px;min-width:0;overflow:hidden">
+        <canvas id="chartViews"></canvas>
+      </div>
     </div>
   </div>
   <div class="col-12 col-xl-5">
-    <div class="chart-card">
+    <div class="chart-card h-100">
       <h6>หมวดหมู่ยอดนิยม</h6>
-      <div style="position:relative;height:260px"><canvas id="chartGenres"></canvas></div>
+      <div style="position:relative;height:250px;min-width:0;overflow:hidden">
+        <canvas id="chartGenres"></canvas>
+      </div>
     </div>
   </div>
-  <div class="col-12">
-    <div class="chart-card">
-      <h6>ประวัติการ scrape</h6>
-      <div style="position:relative;height:200px"><canvas id="chartScrape"></canvas></div>
+  <div class="col-12 col-xl-7">
+    <div class="chart-card h-100">
+      <h6>ประวัติการ Scrape</h6>
+      <div style="position:relative;height:210px;min-width:0;overflow:hidden">
+        <canvas id="chartScrape"></canvas>
+      </div>
+    </div>
+  </div>
+  <div class="col-12 col-xl-5">
+    <div class="chart-card h-100 d-flex flex-column">
+      <div class="d-flex align-items-center justify-content-between mb-2">
+        <h6 class="mb-0">การ Scrape ล่าสุด</h6>
+        <a href="{{ url_for('admin.scraper') }}" class="btn btn-sm btn-glass rounded-pill px-3 py-1" style="font-size:.76rem">
+          จัดการ <i class="bi bi-arrow-right ms-1"></i>
+        </a>
+      </div>
+      <div class="flex-grow-1 d-flex flex-column gap-2 mt-1">
+        {% for l in last_scrapes %}
+        <div class="d-flex align-items-start justify-content-between gap-2 p-2 rounded-3"
+             style="background:rgba(128,128,128,.07);border:1px solid var(--border)">
+          <div class="min-w-0">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+              {% if l.status == 'success' %}
+                <span class="badge rounded-pill bg-success">success</span>
+              {% elif l.status == 'running' %}
+                <span class="badge rounded-pill bg-warning text-dark">running</span>
+              {% elif l.status == 'skipped' %}
+                <span class="badge rounded-pill bg-secondary">skipped</span>
+              {% else %}
+                <span class="badge rounded-pill bg-danger">failed</span>
+              {% endif %}
+              <span class="small text-muted text-nowrap">
+                {{ l.started_at.strftime('%m-%d %H:%M') if l.started_at else '—' }}
+              </span>
+            </div>
+            {% if l.message %}
+            <div class="small text-muted text-truncate mt-1" style="max-width:260px" title="{{ l.message }}">
+              {{ l.message }}
+            </div>
+            {% endif %}
+          </div>
+          <div class="text-end text-nowrap small flex-shrink-0">
+            <span class="text-success fw-semibold">+{{ l.items_added or 0 }}</span>
+            <span class="text-muted mx-1">/</span>
+            <span class="text-info fw-semibold">{{ l.items_updated or 0 }}</span>
+          </div>
+        </div>
+        {% else %}
+        <div class="text-center text-muted small py-4 my-auto">ยังไม่มีประวัติการ Scrape</div>
+        {% endfor %}
+      </div>
     </div>
   </div>
 </div>
 
-{# ── Recent manga ── #}
-<div class="d-flex align-items-center justify-content-between mt-5 mb-3">
+{# ── Recent Manga Grid ── #}
+<div class="d-flex align-items-center justify-content-between mt-4 mb-3 flex-wrap gap-2">
   <h5 class="section-title mb-0"><i class="bi bi-stars text-pink"></i> เรื่องล่าสุด</h5>
-  <a href="{{ url_for('admin.manga_list') }}" class="btn btn-sm btn-glass rounded-pill px-3">ดูทั้งหมด <i class="bi bi-arrow-right ms-1"></i></a>
+  <a href="{{ url_for('admin.manga_list') }}" class="btn btn-sm btn-glass rounded-pill px-3">
+    ดูทั้งหมด <i class="bi bi-arrow-right ms-1"></i>
+  </a>
 </div>
 <div class="manga-grid">
 {% for m in recent %}
-  <a class="manga-card" href="{{ url_for('main.detail', slug=m.slug) }}">
+  <a class="manga-card" href="{{ url_for('admin.manga_edit', mid=m.id) }}" title="แก้ไข: {{ m.title }}">
     <div class="cover-wrap">
       <img loading="lazy" decoding="async" referrerpolicy="no-referrer"
            src="{{ m.cover_url or url_for('static', filename='img/placeholder.svg') }}"
            alt="{{ m.title }}">
+      {% if m.page_count %}
+      <span class="page-badge"><i class="bi bi-images"></i> {{ m.page_count }}</span>
+      {% endif %}
+      <span class="view-badge"><i class="bi bi-eye"></i> {{ m.views or 0 }}</span>
     </div>
-    <div class="card-title-wrap"><div class="card-title">{{ m.title }}</div></div>
+    <div class="card-title-wrap">
+      <div class="card-title">{{ m.title }}</div>
+      <div class="card-sub">
+        {% if m.is_published %}
+          <span class="text-success"><i class="bi bi-check-circle-fill"></i> เผยแพร่</span>
+        {% else %}
+          <span class="text-warning"><i class="bi bi-eye-slash-fill"></i> ซ่อน</span>
+        {% endif %}
+      </div>
+    </div>
   </a>
+{% else %}
+  <div class="meta-block text-center text-muted py-4" style="grid-column:1 / -1">ยังไม่มีข้อมูลเรื่อง</div>
 {% endfor %}
 </div>
 
 {% endblock %}
+
 {% block scripts %}
 <script>
-// Animated number counters
-document.querySelectorAll('.count').forEach(el => {
-  const target = +el.dataset.target || 0;
-  const dur = 800; const start = performance.now();
-  function tick(now){
-    const p = Math.min(1,(now-start)/dur);
-    const eased = 1 - Math.pow(1-p, 3);
-    el.textContent = Math.round(target*eased).toLocaleString();
-    if(p<1) requestAnimationFrame(tick);
+(function () {
+  // Animated number counters
+  document.querySelectorAll('.count').forEach(el => {
+    const target = +el.dataset.target || 0;
+    if (target === 0) { el.textContent = '0'; return; }
+    const dur = 750;
+    const start = performance.now();
+    function tick(now) {
+      const p = Math.min(1, (now - start) / dur);
+      const eased = 1 - Math.pow(1 - p, 3);
+      el.textContent = Math.round(target * eased).toLocaleString();
+      if (p < 1) requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+  });
+
+  const palette = ['#ec4899','#a855f7','#0a84ff','#30d158','#f59e0b','#ef4444','#06b6d4','#84cc16','#f97316','#8b5cf6'];
+  const charts = {};
+
+  function getChartColors() {
+    const isLight = document.documentElement.getAttribute('data-bs-theme') === 'light';
+    return {
+      text:       isLight ? '#334155' : '#94a3b8',
+      grid:       isLight ? 'rgba(15, 23, 42, 0.08)' : 'rgba(255, 255, 255, 0.08)',
+      tooltipBg:  isLight ? 'rgba(255, 255, 255, 0.96)' : 'rgba(15, 23, 42, 0.94)',
+      tooltipTxt: isLight ? '#0f172a' : '#f8fafc',
+      tooltipBdr: isLight ? 'rgba(15, 23, 42, 0.14)' : 'rgba(255, 255, 255, 0.14)',
+    };
   }
-  requestAnimationFrame(tick);
-});
 
-const isLight = document.documentElement.dataset.bsTheme === 'light';
-Chart.defaults.color = isLight ? '#475569' : '#94a3b8';
-Chart.defaults.borderColor = isLight ? 'rgba(15,23,42,.08)' : 'rgba(255,255,255,.08)';
-Chart.defaults.font.family = 'inherit';
+  function applyChartDefaults() {
+    const c = getChartColors();
+    Chart.defaults.color = c.text;
+    Chart.defaults.borderColor = c.grid;
+    Chart.defaults.font.family = 'inherit';
+    return c;
+  }
 
-const pinkGrad = (ctx)=>{const g=ctx.createLinearGradient(0,0,0,260);g.addColorStop(0,'rgba(236,72,153,.55)');g.addColorStop(1,'rgba(236,72,153,0)');return g;};
-const palette = ['#ec4899','#a855f7','#0a84ff','#30d158','#f59e0b','#ef4444','#06b6d4','#84cc16','#f97316','#8b5cf6'];
+  function getLegendPosition() {
+    return window.innerWidth < 576 ? 'bottom' : 'right';
+  }
 
-fetch('/api/stats/views-daily').then(r=>r.json()).then(d=>{
-  new Chart(document.getElementById('chartViews'),{
-    type:'line',
-    data:{labels:d.labels,datasets:[{label:'Views',data:d.values,fill:true,borderColor:'#ec4899',backgroundColor:(c)=>pinkGrad(c.chart.ctx),tension:.4,pointRadius:0,pointHoverRadius:5,borderWidth:2.5}]},
-    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{mode:'index',intersect:false}},scales:{y:{beginAtZero:true,grid:{color:'rgba(148,163,184,.1)'}},x:{grid:{display:false}}}}
+  function refreshAllChartsTheme() {
+    const c = applyChartDefaults();
+    Object.values(charts).forEach(ch => {
+      if (!ch) return;
+      if (ch.options.scales) {
+        Object.values(ch.options.scales).forEach(scale => {
+          if (scale.ticks) scale.ticks.color = c.text;
+          if (scale.grid && scale.grid.display !== false) scale.grid.color = c.grid;
+        });
+      }
+      if (ch.options.plugins?.legend?.labels) {
+        ch.options.plugins.legend.labels.color = c.text;
+      }
+      if (ch.options.plugins?.tooltip) {
+        ch.options.plugins.tooltip.backgroundColor = c.tooltipBg;
+        ch.options.plugins.tooltip.titleColor = c.tooltipTxt;
+        ch.options.plugins.tooltip.bodyColor = c.tooltipTxt;
+        ch.options.plugins.tooltip.borderColor = c.tooltipBdr;
+        ch.options.plugins.tooltip.borderWidth = 1;
+      }
+      ch.update('none');
+    });
+  }
+
+  const c0 = applyChartDefaults();
+
+  const pinkGrad = (ctx) => {
+    const g = ctx.createLinearGradient(0, 0, 0, 250);
+    g.addColorStop(0, 'rgba(236,72,153,.48)');
+    g.addColorStop(1, 'rgba(236,72,153,0)');
+    return g;
+  };
+
+  fetch('/api/stats/views-daily')
+    .then(r => r.json())
+    .then(d => {
+      charts.views = new Chart(document.getElementById('chartViews'), {
+        type: 'line',
+        data: {
+          labels: d.labels || [],
+          datasets: [{
+            label: 'Views',
+            data: d.values || [],
+            fill: true,
+            borderColor: '#ec4899',
+            backgroundColor: (ctx) => pinkGrad(ctx.chart.ctx),
+            tension: 0.4,
+            pointRadius: 0,
+            pointHoverRadius: 5,
+            borderWidth: 2.5
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              mode: 'index',
+              intersect: false,
+              backgroundColor: c0.tooltipBg,
+              titleColor: c0.tooltipTxt,
+              bodyColor: c0.tooltipTxt,
+              borderColor: c0.tooltipBdr,
+              borderWidth: 1
+            }
+          },
+          scales: {
+            y: { beginAtZero: true, ticks: { color: c0.text, maxTicksLimit: 5 }, grid: { color: c0.grid } },
+            x: { ticks: { color: c0.text, maxRotation: 0, autoSkip: true, maxTicksLimit: 7 }, grid: { display: false } }
+          }
+        }
+      });
+    }).catch(() => {});
+
+  fetch('/api/stats/top-genres')
+    .then(r => r.json())
+    .then(d => {
+      charts.genres = new Chart(document.getElementById('chartGenres'), {
+        type: 'doughnut',
+        data: {
+          labels: d.labels || [],
+          datasets: [{ data: d.values || [], backgroundColor: palette, borderWidth: 0, hoverOffset: 8 }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '62%',
+          plugins: {
+            legend: {
+              position: getLegendPosition(),
+              labels: { color: c0.text, boxWidth: 10, padding: 8, font: { size: 11 } }
+            },
+            tooltip: {
+              backgroundColor: c0.tooltipBg,
+              titleColor: c0.tooltipTxt,
+              bodyColor: c0.tooltipTxt,
+              borderColor: c0.tooltipBdr,
+              borderWidth: 1
+            }
+          }
+        }
+      });
+    }).catch(() => {});
+
+  fetch('/api/stats/scrape-history')
+    .then(r => r.json())
+    .then(d => {
+      charts.scrape = new Chart(document.getElementById('chartScrape'), {
+        type: 'bar',
+        data: {
+          labels: d.labels || [],
+          datasets: [
+            { label: 'เพิ่ม', data: d.added || [], backgroundColor: '#ec4899', borderRadius: 6 },
+            { label: 'อัปเดต', data: d.updated || [], backgroundColor: '#a855f7', borderRadius: 6 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'top', labels: { color: c0.text, boxWidth: 10 } },
+            tooltip: {
+              backgroundColor: c0.tooltipBg,
+              titleColor: c0.tooltipTxt,
+              bodyColor: c0.tooltipTxt,
+              borderColor: c0.tooltipBdr,
+              borderWidth: 1
+            }
+          },
+          scales: {
+            x: { stacked: true, ticks: { color: c0.text, maxRotation: 0, autoSkip: true, maxTicksLimit: 8 }, grid: { display: false } },
+            y: { stacked: true, beginAtZero: true, ticks: { color: c0.text, maxTicksLimit: 5 }, grid: { color: c0.grid } }
+          }
+        }
+      });
+    }).catch(() => {});
+
+  // Live theme reactivity via MutationObserver (works for both desktop #themeToggle and mobile [data-theme-toggle])
+  const themeObserver = new MutationObserver((muts) => {
+    for (const m of muts) {
+      if (m.attributeName === 'data-bs-theme') {
+        refreshAllChartsTheme();
+        break;
+      }
+    }
   });
-});
-fetch('/api/stats/top-genres').then(r=>r.json()).then(d=>{
-  new Chart(document.getElementById('chartGenres'),{
-    type:'doughnut',
-    data:{labels:d.labels,datasets:[{data:d.values,backgroundColor:palette,borderWidth:0,hoverOffset:8}]},
-    options:{responsive:true,maintainAspectRatio:false,cutout:'64%',plugins:{legend:{position:'right',labels:{boxWidth:10,padding:8,font:{size:11}}}}}
-  });
-});
-fetch('/api/stats/scrape-history').then(r=>r.json()).then(d=>{
-  new Chart(document.getElementById('chartScrape'),{
-    type:'bar',
-    data:{labels:d.labels,datasets:[{label:'เพิ่ม',data:d.added,backgroundColor:'#ec4899',borderRadius:6},{label:'อัปเดต',data:d.updated,backgroundColor:'#a855f7',borderRadius:6}]},
-    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'top',labels:{boxWidth:10}}},scales:{x:{stacked:true,grid:{display:false}},y:{stacked:true,beginAtZero:true,grid:{color:'rgba(148,163,184,.1)'}}}}
-  });
-});
+  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-bs-theme'] });
+
+  // Responsive doughnut legend position on resize/fold
+  let resizeTimer = null;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      if (charts.genres) {
+        const pos = getLegendPosition();
+        if (charts.genres.options.plugins.legend.position !== pos) {
+          charts.genres.options.plugins.legend.position = pos;
+          charts.genres.update('none');
+        }
+      }
+    }, 150);
+  }, { passive: true });
+})();
 </script>
 {% endblock %}

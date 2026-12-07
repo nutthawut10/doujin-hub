@@ -1,15 +1,18 @@
 """
 Scraper for https://miku-doujin.com/
-- Lists latest doujin from homepage and pagination
-- Extracts metadata + images from a chapter page
-- Auto-groups by genre tag, artist, and series (parsed from title)
+- Lists latest doujin from homepage/pagination and full-site /sitemap.xml
+- Extracts metadata + images from single-chapter AND multi-episode series pages
+- Scopes metadata strictly inside .sr-card-body (zero sidebar tag pollution)
+- Auto-groups by genre tag, artist, character, and series/parody
 - Smart 3-way deduplication (Complete -> Skip, Incomplete -> Auto-Repair, New -> Insert)
+- Clean HTTP 404/deleted-post handling (marks deleted/polluted links skipped instead of endless retry)
 - Bounded concurrent HTTP fetching with per-host rate limiter & circuit breaker
-- Multi-worker safe progress tracking & cancellation via atomic JSON state file
+- Multi-worker safe progress tracking, PID liveness auto-recovery & structured recent_logs
 """
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import contextmanager
-from datetime import datetime
+import ctypes
+from datetime import datetime, timedelta
 import json
 import logging
 import os
@@ -23,7 +26,7 @@ from urllib.parse import urljoin, urlparse, urlunparse
 from bs4 import BeautifulSoup
 import requests
 from requests.adapters import HTTPAdapter
-from sqlalchemy import exists, func, or_
+from sqlalchemy import and_, exists, func, or_
 from sqlalchemy.exc import OperationalError
 from urllib3.util.retry import Retry
 
@@ -52,12 +55,17 @@ STATE_FILE_PATH = os.path.join(_TEMP_DIR, "doujinhub_scrape_progress.json")
 STATE_LOCK_PATH = os.path.join(_TEMP_DIR, "doujinhub_scrape_progress.lock")
 JOB_LOCK_PATH = os.path.join(_TEMP_DIR, "doujinhub_scrape_job.lock")
 
+RECENT_LOGS_MAX = 30
+_AUTO_RECOVER_MSG = "งานหยุดกะทันหัน (auto-recovered)"
+
 _DEFAULT_PROGRESS = {
     "is_running": False,
+    "pid": None,
     "mode": "",
     "task": "",
     "current": 0,
     "total": 0,
+    "current_title": "",
     "added": 0,
     "updated": 0,
     "repaired": 0,
@@ -70,6 +78,7 @@ _DEFAULT_PROGRESS = {
     "error": "",
     "cancel": False,
     "cancel_requested": False,
+    "recent_logs": [],
     "started_at": 0.0,
     "updated_at": 0.0,
 }
@@ -77,10 +86,12 @@ _DEFAULT_PROGRESS = {
 # Kept in sync in-memory for backward compatibility
 SCRAPE_PROGRESS = {
     "is_running": False,
+    "pid": None,
     "mode": "",
     "task": "",
     "current": 0,
     "total": 0,
+    "current_title": "",
     "added": 0,
     "updated": 0,
     "repaired": 0,
@@ -92,8 +103,65 @@ SCRAPE_PROGRESS = {
     "message": "",
     "error": "",
     "cancel_requested": False,
+    "recent_logs": [],
 }
 SCRAPE_CANCEL_FLAG = False
+
+
+# =====================================================================
+# OS PID Liveness Check (POSIX + Windows)
+# =====================================================================
+
+def is_pid_alive(pid) -> bool:
+    """Return True if an OS process with the given PID is currently alive."""
+    try:
+        pid_int = int(pid)
+    except (TypeError, ValueError):
+        return False
+    if pid_int <= 0:
+        return False
+
+    if os.name == "nt":
+        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+        STILL_ACTIVE = 259
+        ERROR_ACCESS_DENIED = 5
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid_int)
+        if not handle:
+            err = kernel32.GetLastError()
+            return err == ERROR_ACCESS_DENIED
+        try:
+            exit_code = ctypes.c_ulong()
+            if kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
+                return exit_code.value == STILL_ACTIVE
+            return False
+        finally:
+            kernel32.CloseHandle(handle)
+
+    # POSIX
+    try:
+        os.kill(pid_int, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+
+    # On Linux, treat zombie processes as dead so crashed children auto-recover
+    stat_path = f"/proc/{pid_int}/stat"
+    if os.path.exists(stat_path):
+        try:
+            with open(stat_path, "r", encoding="utf-8", errors="ignore") as f:
+                stat_txt = f.read()
+            rparen = stat_txt.rfind(")")
+            if rparen != -1:
+                fields = stat_txt[rparen + 2:].split()
+                if fields and fields[0] == "Z":
+                    return False
+        except OSError:
+            pass
+    return True
 
 
 # =====================================================================
@@ -118,7 +186,6 @@ def _file_lock(lock_path, blocking=True):
             except BlockingIOError:
                 acquired = False
         elif msvcrt is not None:
-            # Ensure at least 1 byte exists for msvcrt.locking
             fd.seek(0, os.SEEK_END)
             if fd.tell() == 0:
                 fd.write(b"\0")
@@ -150,15 +217,37 @@ def _file_lock(lock_path, blocking=True):
                 pass
 
 
+def _normalize_log_level(level: str) -> str:
+    s = str(level or "info").strip().lower()
+    if s in ("ok", "success"):
+        return "ok"
+    if s in ("warn", "warning"):
+        return "warn"
+    if s in ("err", "error", "danger", "critical"):
+        return "err"
+    return "info"
+
+
+def _make_log_entry(level: str, msg: str) -> dict:
+    return {
+        "ts": datetime.now().strftime("%H:%M:%S"),
+        "level": _normalize_log_level(level),
+        "msg": str(msg or "")[:240],
+    }
+
+
 def _read_state_unlocked():
     """Read shared JSON state file; returns a fresh dict with defaults."""
     state = dict(_DEFAULT_PROGRESS)
+    state["recent_logs"] = []
     try:
         if os.path.exists(STATE_FILE_PATH):
             with open(STATE_FILE_PATH, "r", encoding="utf-8") as f:
                 data = json.load(f)
             if isinstance(data, dict):
                 state.update(data)
+                logs = state.get("recent_logs")
+                state["recent_logs"] = list(logs[-RECENT_LOGS_MAX:]) if isinstance(logs, list) else []
     except (OSError, ValueError) as e:
         log.debug("read scrape state fallback to defaults: %s", e)
     return state
@@ -227,11 +316,21 @@ def _sync_memory_state(state):
     global SCRAPE_CANCEL_FLAG
     elapsed_sec, speed_per_min, eta_sec = _compute_timing_metrics(state)
     cancel_flag = bool(state.get("cancel", False) or state.get("cancel_requested", False))
+    raw_pid = state.get("pid")
+    try:
+        pid_val = int(raw_pid) if raw_pid else None
+    except (TypeError, ValueError):
+        pid_val = None
+    logs = state.get("recent_logs")
+    logs_copy = list(logs[-RECENT_LOGS_MAX:]) if isinstance(logs, list) else []
+
     SCRAPE_PROGRESS["is_running"] = bool(state.get("is_running", False))
+    SCRAPE_PROGRESS["pid"] = pid_val
     SCRAPE_PROGRESS["mode"] = state.get("mode", "") or ""
     SCRAPE_PROGRESS["task"] = state.get("task", "") or ""
     SCRAPE_PROGRESS["current"] = int(state.get("current", 0) or 0)
     SCRAPE_PROGRESS["total"] = int(state.get("total", 0) or 0)
+    SCRAPE_PROGRESS["current_title"] = state.get("current_title", "") or ""
     SCRAPE_PROGRESS["added"] = int(state.get("added", 0) or 0)
     SCRAPE_PROGRESS["updated"] = int(state.get("updated", 0) or 0)
     SCRAPE_PROGRESS["repaired"] = int(state.get("repaired", 0) or 0)
@@ -243,7 +342,21 @@ def _sync_memory_state(state):
     SCRAPE_PROGRESS["message"] = state.get("message", "") or ""
     SCRAPE_PROGRESS["error"] = state.get("error", "") or ""
     SCRAPE_PROGRESS["cancel_requested"] = cancel_flag
+    SCRAPE_PROGRESS["recent_logs"] = logs_copy
     SCRAPE_CANCEL_FLAG = cancel_flag
+
+
+def append_scrape_log(level: str, msg: str):
+    """Append a structured log entry to the shared progress ring buffer."""
+    entry = _make_log_entry(level, msg)
+    with _PROGRESS_LOCK:
+        with _file_lock(STATE_LOCK_PATH, blocking=True):
+            state = _read_state_unlocked()
+            logs = list(state.get("recent_logs") or [])
+            logs.append(entry)
+            state["recent_logs"] = logs[-RECENT_LOGS_MAX:]
+            _write_state_unlocked(state)
+            _sync_memory_state(state)
 
 
 def set_progress(
@@ -259,24 +372,42 @@ def set_progress(
     repaired=None,
     skipped=None,
     failed=None,
+    current_title=None,
+    pid=None,
+    log_entry=None,
     reset=False,
 ):
     """Thread-safe and multi-worker-safe progress updater."""
     with _PROGRESS_LOCK:
         with _file_lock(STATE_LOCK_PATH, blocking=True):
             state = _read_state_unlocked()
+            prev_logs = list(state.get("recent_logs") or [])
             if not is_running:
+                final_logs = [] if reset else prev_logs
+                if log_entry:
+                    final_logs.append(_make_log_entry(log_entry[0], log_entry[1]))
+                    final_logs = final_logs[-RECENT_LOGS_MAX:]
                 state = dict(_DEFAULT_PROGRESS)
+                state["recent_logs"] = final_logs
+                if message is not None:
+                    state["message"] = str(message)
                 state["error"] = error or ""
             else:
                 if reset or not state.get("is_running"):
                     state = dict(_DEFAULT_PROGRESS)
                     state["is_running"] = True
                     state["started_at"] = time.time()
+                    state["recent_logs"] = []
+                    state["pid"] = int(pid) if pid else os.getpid()
                 else:
                     state["is_running"] = True
                     if not state.get("started_at"):
                         state["started_at"] = time.time()
+                    if pid is not None:
+                        state["pid"] = int(pid)
+                    elif not state.get("pid"):
+                        state["pid"] = os.getpid()
+
                 if mode is not None:
                     state["mode"] = str(mode)
                 if task is not None:
@@ -285,6 +416,8 @@ def set_progress(
                     state["current"] = int(current)
                 if total is not None:
                     state["total"] = int(total)
+                if current_title is not None:
+                    state["current_title"] = str(current_title)[:200]
                 if added is not None:
                     state["added"] = int(added)
                 if updated is not None:
@@ -297,6 +430,10 @@ def set_progress(
                     state["failed"] = int(failed)
                 if message is not None:
                     state["message"] = str(message)
+                if log_entry:
+                    logs = list(state.get("recent_logs") or [])
+                    logs.append(_make_log_entry(log_entry[0], log_entry[1]))
+                    state["recent_logs"] = logs[-RECENT_LOGS_MAX:]
                 state["error"] = error or ""
 
                 elapsed_sec, speed_per_min, eta_sec = _compute_timing_metrics(state)
@@ -310,11 +447,29 @@ def set_progress(
 
 
 def get_progress():
-    """Thread-safe and multi-worker-safe progress reader — returns a snapshot dict."""
+    """Thread-safe and multi-worker-safe progress reader with PID liveness auto-recovery."""
     with _PROGRESS_LOCK:
         state = _read_state_unlocked()
+        if state.get("is_running") and state.get("pid"):
+            dead_pid = state["pid"]
+            if not is_pid_alive(dead_pid):
+                with _file_lock(STATE_LOCK_PATH, blocking=True):
+                    state = _read_state_unlocked()
+                    if state.get("is_running") and state.get("pid") == dead_pid and not is_pid_alive(dead_pid):
+                        logs = list(state.get("recent_logs") or [])
+                        logs.append(_make_log_entry("warn", f"{_AUTO_RECOVER_MSG} (PID {dead_pid} ไม่อยู่แล้ว)"))
+                        state["is_running"] = False
+                        state["pid"] = None
+                        state["cancel"] = False
+                        state["cancel_requested"] = False
+                        state["message"] = _AUTO_RECOVER_MSG
+                        state["recent_logs"] = logs[-RECENT_LOGS_MAX:]
+                        _write_state_unlocked(state)
+                        log.warning("Auto-recovered dead scraper worker PID %s", dead_pid)
         _sync_memory_state(state)
-        return dict(SCRAPE_PROGRESS)
+        snap = dict(SCRAPE_PROGRESS)
+        snap["recent_logs"] = list(SCRAPE_PROGRESS["recent_logs"])
+        return snap
 
 
 def cancel_scrape():
@@ -324,6 +479,10 @@ def cancel_scrape():
             state = _read_state_unlocked()
             state["cancel"] = True
             state["cancel_requested"] = True
+            if state.get("is_running"):
+                logs = list(state.get("recent_logs") or [])
+                logs.append(_make_log_entry("warn", "ได้รับคำสั่งหยุดงาน — กำลังยกเลิกอย่างปลอดภัย..."))
+                state["recent_logs"] = logs[-RECENT_LOGS_MAX:]
             _write_state_unlocked(state)
             _sync_memory_state(state)
 
@@ -343,7 +502,11 @@ def is_cancelled():
 
 def cleanup_stuck_jobs(app):
     """Mark any running ScrapeLog as failed and reset shared progress state."""
-    set_progress(is_running=False)
+    set_progress(
+        is_running=False,
+        message="เคลียร์งานที่ค้างเรียบร้อย",
+        log_entry=("warn", "ผู้ดูแลระบบเคลียร์งานที่ค้าง (cleanup_stuck)"),
+    )
     with app.app_context():
         stuck = ScrapeLog.query.filter_by(status="running").all()
         for s in stuck:
@@ -360,7 +523,7 @@ def cleanup_stuck_jobs(app):
 # =====================================================================
 
 def create_http_session(user_agent=None, referer=None):
-    """Build a pooled requests.Session with urllib3 Retry backoff."""
+    """Build a pooled requests.Session with urllib3 Retry backoff and Cloudflare-safe headers."""
     session = requests.Session()
     retry_kwargs = dict(
         total=3,
@@ -374,7 +537,6 @@ def create_http_session(user_agent=None, referer=None):
     try:
         retry = Retry(allowed_methods=frozenset(["GET", "HEAD"]), **retry_kwargs)
     except TypeError:
-        # Older urllib3 compatibility
         retry = Retry(method_whitelist=frozenset(["GET", "HEAD"]), **retry_kwargs)
 
     adapter = HTTPAdapter(pool_connections=16, pool_maxsize=16, max_retries=retry)
@@ -384,10 +546,11 @@ def create_http_session(user_agent=None, referer=None):
     headers = {
         "User-Agent": user_agent or (
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-            "(KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+            "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
         ),
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
         "Accept-Language": "th,en;q=0.8",
+        "Connection": "keep-alive",
     }
     if referer:
         headers["Referer"] = referer
@@ -421,14 +584,15 @@ def _normalize_image_url(raw_src, base_url):
     src = str(raw_src).strip()
     if not src or src.startswith(("data:", "javascript:", "about:", "#")):
         return None
-    # Handle srcset-like strings accidentally passed in
-    if " " in src and not src.startswith("http"):
+    # Handle srcset-like strings accidentally passed in (take first URL token)
+    if "," in src and " " in src:
+        src = src.split(",")[0].strip().split()[0]
+    elif " " in src and not src.startswith("http"):
         src = src.split()[0]
     joined = urljoin(base_url, src)
     parsed = urlparse(joined)
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
         return None
-    # Strip fragment while preserving path and query
     normalized = urlunparse((
         parsed.scheme,
         parsed.netloc,
@@ -448,22 +612,98 @@ def _clamp_concurrency(concurrency, default=4):
     return max(1, min(6, val))
 
 
+def _clean_site_title(raw_title: str) -> str:
+    """Normalize whitespace and strip site branding suffixes from titles."""
+    t = " ".join((raw_title or "").split())
+    t = re.sub(r"\s*[-|–—]\s*miku[- ]?doujin(?:\.com)?\s*$", "", t, flags=re.IGNORECASE)
+    return t.strip()
+
+
+def _parse_iso_datetime(raw: str):
+    if not raw:
+        return None
+    dt_raw = raw.strip()
+    try:
+        dt = datetime.fromisoformat(dt_raw.replace("Z", "+00:00"))
+        if dt.tzinfo is not None:
+            dt = dt.astimezone().replace(tzinfo=None)
+        return dt
+    except Exception:
+        for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
+            try:
+                return datetime.strptime(dt_raw[:19], fmt)
+            except ValueError:
+                continue
+    return None
+
+
+_THAI_REL_DATE_RE = re.compile(
+    r"(\d+)\s*(วินาที|นาที|ชั่วโมง|วัน|สัปดาห์|เดือน|ปี)ที่แล้ว"
+)
+
+
+def _parse_thai_relative_date(text: str):
+    """Parse relative Thai date strings like 'อัพเดทเมื่อ 4 วันที่แล้ว' into approximate UTC datetime."""
+    if not text:
+        return None
+    m = _THAI_REL_DATE_RE.search(text)
+    if not m:
+        return None
+    amount = int(m.group(1))
+    unit = m.group(2)
+    now = datetime.utcnow()
+    if unit == "วินาที":
+        return now - timedelta(seconds=amount)
+    if unit == "นาที":
+        return now - timedelta(minutes=amount)
+    if unit == "ชั่วโมง":
+        return now - timedelta(hours=amount)
+    if unit == "วัน":
+        return now - timedelta(days=amount)
+    if unit == "สัปดาห์":
+        return now - timedelta(weeks=amount)
+    if unit == "เดือน":
+        return now - timedelta(days=amount * 30)
+    if unit == "ปี":
+        return now - timedelta(days=amount * 365)
+    return None
+
+
 # Series detection: parts inside parentheses or brackets that look like a parody
 SERIES_RE = re.compile(r"\(([^()]+)\)")
 ARTIST_RE = re.compile(r"\[([^\[\]]+)\]")
+_EP_NUM_RE = re.compile(r"(\d+(?:\.\d+)?)")
+_SITEMAP_URL_RE = re.compile(
+    r"<url>(.*?)</url>",
+    re.IGNORECASE | re.DOTALL,
+)
+_SITEMAP_LOC_RE = re.compile(r"<loc>\s*([^<]+?)\s*</loc>", re.IGNORECASE)
+_SITEMAP_LASTMOD_RE = re.compile(r"<lastmod>\s*([^<]+?)\s*</lastmod>", re.IGNORECASE)
+
+# Generic / placeholder taxonomy names on miku-doujin.com to ignore
+_IGNORE_TAXONOMY_VALUES = frozenset({
+    "unknown",
+    "โดจินทั่วไป",
+    "ทั่วไป",
+    "none",
+    "n/a",
+    "-",
+})
 
 
 class MikuScraper:
-    # Slugs that are site navigation, not chapter content
+    # Slugs that are site navigation / taxonomies, NOT chapter content
     _SKIP_SLUGS = frozenset([
-        "genre", "page", "wp-content", "wp-login.php", "wp-admin", "wp-json",
-        "category", "tag", "author", "feed", "sitemap", "sitemap.xml",
-        "contact", "about", "search", "privacy-policy", "terms", "dmca",
-        "login", "register", "bookmarks", "history",
+        "genre", "artist", "story", "language", "character", "member",
+        "page", "wp-content", "wp-login.php", "wp-admin", "wp-json",
+        "category", "tag", "tags", "author", "feed", "sitemap", "sitemap.xml",
+        "contact", "contact-us", "ติดต่อเรา", "about", "search",
+        "privacy-policy", "terms", "dmca", "login", "register",
+        "bookmarks", "history", "robots.txt",
     ])
     _SKIP_EXTENSIONS = (
         ".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg", ".ico",
-        ".css", ".js", ".xml", ".json", ".pdf", ".zip", ".php",
+        ".css", ".js", ".xml", ".json", ".pdf", ".zip", ".php", ".txt",
     )
     _IMG_EXCLUDE_SUBSTRS = (
         "/uploads/thumbnail/", "smilies", "emoji", "avatar", "logo",
@@ -474,7 +714,7 @@ class MikuScraper:
         self,
         base_url="https://miku-doujin.com",
         user_agent=None,
-        delay=0.35,
+        delay=0.30,
         timeout=(10, 25),
         breaker_threshold=5,
         breaker_cooldown=15.0,
@@ -505,7 +745,6 @@ class MikuScraper:
 
     def _wait_for_rate_and_breaker(self):
         """Coordinate polite per-host pacing and circuit-breaker cooldown across threads."""
-        # 1) Circuit breaker cooldown check
         while True:
             with self._breaker_lock:
                 remaining = self._breaker_open_until - time.monotonic()
@@ -513,10 +752,9 @@ class MikuScraper:
                 break
             time.sleep(min(0.5, remaining))
 
-        # 2) Polite per-host slot reservation (sleep happens outside lock)
         if self.delay <= 0 or is_cancelled():
             return
-        jitter = random.uniform(0.02, 0.12)
+        jitter = random.uniform(0.02, 0.10)
         interval = self.delay + jitter
         with self._rate_lock:
             now = time.monotonic()
@@ -556,43 +794,74 @@ class MikuScraper:
         """Polite rate-limiting delay with jitter; exits early if cancelled."""
         if self.delay <= 0 or is_cancelled():
             return
-        jitter = random.uniform(0.05, 0.25)
+        jitter = random.uniform(0.05, 0.20)
         time.sleep(self.delay + jitter)
 
-    def get(self, url, **kw):
-        """Resilient HTTP GET using pooled session, per-host rate limiter, and circuit breaker."""
+    def get_with_status(self, url, **kw):
+        """Resilient HTTP GET returning (response_or_None, status_str).
+
+        status_str is one of: 'ok', 'not_found', 'cancelled', 'error'.
+        """
         self._wait_for_rate_and_breaker()
         if is_cancelled():
-            return None
+            return None, "cancelled"
         timeout = kw.pop("timeout", self.timeout)
         try:
             r = self.session.get(url, timeout=timeout, **kw)
             if r.status_code == 200:
                 self._record_success()
-                # Force UTF-8 decoding (miku-doujin serves UTF-8 sometimes without charset)
                 r.encoding = "utf-8"
-                return r
-            if r.status_code == 404:
+                return r, "ok"
+            if r.status_code in (404, 410):
                 self._record_success()
-                log.info("GET %s -> 404 Not Found", url)
-                return None
-            if r.status_code == 429 or r.status_code >= 500:
+                log.info("GET %s -> %s Not Found", url, r.status_code)
+                return None, "not_found"
+            if r.status_code in (403, 429) or r.status_code >= 500:
                 self._record_server_error(f"HTTP {r.status_code}")
             log.warning("GET %s -> HTTP %s", url, r.status_code)
-            return None
+            return None, "error"
         except requests.Timeout:
             self._record_server_error("timeout")
             log.warning("GET %s timed out (timeout=%s)", url, timeout)
-            return None
+            return None, "error"
         except requests.RequestException as e:
             self._record_server_error(str(e)[:80])
             log.warning("GET %s network error: %s", url, e)
-            return None
+            return None, "error"
         except Exception as e:
             log.warning("GET %s unexpected error: %s", url, e)
-            return None
+            return None, "error"
 
-    # -------- Listing --------
+    def get(self, url, **kw):
+        """Backward-compatible HTTP GET returning Response or None."""
+        resp, _ = self.get_with_status(url, **kw)
+        return resp
+
+    def _is_valid_manga_url(self, full_url):
+        """Validate a same-domain single-segment manga URL and return (slug, canonical_url) or None."""
+        parsed = urlparse(full_url)
+        if parsed.scheme not in ("http", "https"):
+            return None
+        if parsed.netloc.lower() != self._base_netloc:
+            return None
+        if parsed.query or parsed.fragment:
+            return None
+        parts = [p for p in parsed.path.rstrip("/").split("/") if p]
+        # Manga pages on miku-doujin.com are ALWAYS single-segment: /<slug>/
+        # Multi-segment paths are taxonomies (/genre/X/, /story/X/, /artist/X/) or episodes (/<slug>/ep-1/)
+        if len(parts) != 1:
+            return None
+        slug = parts[0]
+        lower_slug = slug.lower()
+        if lower_slug in self._SKIP_SLUGS:
+            return None
+        if lower_slug.startswith("page") and lower_slug[4:].isdigit():
+            return None
+        if lower_slug.endswith(self._SKIP_EXTENSIONS):
+            return None
+        return slug, f"{self.base_url}/{slug}/"
+
+    # -------- Listing & Sitemap --------
     def parse_listing(self, html):
         """Parse homepage / pagination -> deduplicated list of chapter dicts."""
         soup = _make_soup(html)
@@ -606,44 +875,24 @@ class MikuScraper:
             if not href or href.startswith(("#", "javascript:", "mailto:")):
                 return
             full_url = urljoin(self.base_url + "/", href)
-            parsed = urlparse(full_url)
-            if parsed.scheme not in ("http", "https"):
+            valid = self._is_valid_manga_url(full_url)
+            if not valid:
                 return
-            if parsed.netloc.lower() != self._base_netloc:
-                return
-            # Only keep clean slug paths without query/fragment
-            if parsed.query or parsed.fragment:
-                return
-            path = parsed.path.rstrip("/")
-            parts = [p for p in path.split("/") if p]
-            if not parts:
-                return
-            # Reject paths rooted in non-chapter sections
-            if parts[0].lower() in self._SKIP_SLUGS:
-                return
-            final_slug = parts[-1]
-            lower_slug = final_slug.lower()
-            if lower_slug in self._SKIP_SLUGS:
-                return
-            if lower_slug.startswith("page") and lower_slug[4:].isdigit():
-                return
-            if lower_slug.endswith(self._SKIP_EXTENSIONS):
-                return
+            final_slug, canonical = valid
 
             clean_title = " ".join((title_hint or "").split())[:512]
             if final_slug in seen:
-                # Upgrade empty title if a later selector had a better title
                 idx = seen[final_slug]
                 if not items[idx]["title"] and clean_title:
                     items[idx]["title"] = clean_title
                 return
 
-            canonical = f"{self.base_url}/{final_slug}/"
             seen[final_slug] = len(items)
             items.append({"url": canonical, "slug": final_slug, "title": clean_title})
 
-        # Priority 1: standard WordPress article/post link selectors
+        # Priority 1: actual miku-doujin.com card container (.inz-col) + standard fallbacks
         for sel in (
+            ".inz-col a[href]",
             "article a[href]", ".post-title a[href]", ".entry-title a[href]",
             ".item-title a[href]", "h2 a[href]", "h3 a[href]",
             ".thumb a[href]", ".cover a[href]", ".thumbnail a[href]",
@@ -658,7 +907,7 @@ class MikuScraper:
                 )
                 _try_add(href, title)
 
-        # Priority 2: fallback – scan ALL anchors for same-domain chapter links
+        # Priority 2: fallback – scan ALL anchors for same-domain single-segment chapter links
         if not items:
             for a in soup.select("a[href]"):
                 href = a.get("href", "")
@@ -680,6 +929,44 @@ class MikuScraper:
             return []
         return self.parse_listing(r.text)
 
+    def fetch_sitemap(self):
+        """Fetch and parse /sitemap.xml for fast, pollution-free full-site URL discovery.
+
+        Returns list of dicts: {'url', 'slug', 'title', 'lastmod'} sorted newest-first.
+        """
+        url = f"{self.base_url}/sitemap.xml"
+        r, status = self.get_with_status(url, timeout=(15, 45))
+        if status != "ok" or not r or not r.text:
+            return []
+
+        items = []
+        seen = set()
+        for m in _SITEMAP_URL_RE.finditer(r.text):
+            block = m.group(1)
+            loc_m = _SITEMAP_LOC_RE.search(block)
+            if not loc_m:
+                continue
+            loc = loc_m.group(1).strip()
+            lm_m = _SITEMAP_LASTMOD_RE.search(block)
+            lastmod = lm_m.group(1).strip() if lm_m else ""
+            valid = self._is_valid_manga_url(loc)
+            if not valid:
+                continue
+            slug, canonical = valid
+            if slug in seen:
+                continue
+            seen.add(slug)
+            items.append({
+                "url": canonical,
+                "slug": slug,
+                "title": "",
+                "lastmod": lastmod,
+            })
+
+        # Sort newest-first by ISO-8601 lastmod when available
+        items.sort(key=lambda x: x["lastmod"] or "", reverse=True)
+        return items
+
     def detect_total_pages(self):
         """Detect total listing pages from homepage pagination."""
         r = self.get(self.base_url + "/")
@@ -688,7 +975,7 @@ class MikuScraper:
         soup = _make_soup(r.text)
         nums = []
 
-        # Method 1: <select> dropdown (some themes)
+        # Method 1: <select> dropdown (miku-doujin.com uses select.form-control option)
         for opt in soup.select("select option"):
             txt = (opt.get_text(strip=True) or "").strip()
             if txt.isdigit():
@@ -698,7 +985,7 @@ class MikuScraper:
             if m:
                 nums.append(int(m.group(1)))
 
-        # Method 2: pagination link numbers (.page-numbers, nav-links, etc.)
+        # Method 2: pagination link numbers
         for a in soup.select(".page-numbers a, .nav-links a, .pagination a, a.page-link"):
             href = a.get("href", "")
             txt = a.get_text(strip=True)
@@ -717,66 +1004,192 @@ class MikuScraper:
 
         return max(nums) if nums else None
 
-    # -------- Detail --------
+    # -------- Detail & Multi-Episode Parsing --------
+    def _extract_page_images(self, soup, page_url):
+        """Extract ordered, deduplicated reader page images from a chapter or episode page."""
+        imgs = []
+        seen_imgs = set()
+
+        def _collect(img_tags):
+            for img in img_tags:
+                raw_src = (
+                    img.get("data-src")
+                    or img.get("data-lazy-src")
+                    or img.get("data-original")
+                    or img.get("src")
+                    or img.get("srcset")
+                )
+                src = _normalize_image_url(raw_src, page_url or self.base_url)
+                if not src:
+                    continue
+                low = src.lower()
+                if "/uploads/" not in low:
+                    continue
+                if any(ex in low for ex in self._IMG_EXCLUDE_SUBSTRS):
+                    continue
+                if src in seen_imgs:
+                    continue
+                seen_imgs.add(src)
+                imgs.append(src)
+
+        # Priority 1: explicit reader image classes (episode pages use img.page-img, single-chapter uses img.lazy)
+        priority_imgs = soup.select("img.page-img, img.lazy")
+        if priority_imgs:
+            _collect(priority_imgs)
+        # Priority 2: any remaining <img> under /uploads/ (handles non-classed templates)
+        _collect(soup.find_all("img"))
+        return imgs
+
+    def _extract_episode_urls(self, soup, source_url):
+        """Extract episode reader URLs from table.table-episode in natural reading order (oldest-first)."""
+        raw_links = soup.select("table.table-episode tbody tr td a[href]")
+        if not raw_links:
+            raw_links = soup.select("table.table-episode a[href]")
+        if not raw_links:
+            return []
+
+        base = source_url or (self.base_url + "/")
+        seen = set()
+        eps = []
+        for a in raw_links:
+            href = (a.get("href") or "").strip()
+            if not href or href.startswith(("#", "javascript:")):
+                continue
+            full = urljoin(base, href)
+            parsed = urlparse(full)
+            if parsed.scheme not in ("http", "https"):
+                continue
+            if parsed.netloc.lower() != self._base_netloc:
+                continue
+            norm = urlunparse((parsed.scheme, parsed.netloc, parsed.path, "", "", ""))
+            if not norm.endswith("/"):
+                norm += "/"
+            if norm in seen:
+                continue
+            seen.add(norm)
+            eps.append(norm)
+
+        if len(eps) <= 1:
+            return eps
+
+        # Site lists episodes newest-first -> reverse first, then sort numerically by ep slug when possible
+        eps.reverse()
+
+        def _ep_sort_key(item):
+            idx, ep_url = item
+            ep_seg = ep_url.rstrip("/").rsplit("/", 1)[-1].lower()
+            m = _EP_NUM_RE.search(ep_seg)
+            if m:
+                try:
+                    return (0, float(m.group(1)), idx)
+                except ValueError:
+                    pass
+            return (1, 0.0, idx)
+
+        return [u for _, u in sorted(enumerate(eps), key=_ep_sort_key)]
+
     def parse_detail(self, html, source_url):
+        """Parse detail landing page HTML into metadata, images, and episode_urls."""
         soup = _make_soup(html)
+        meta_scope = soup.select_one(".sr-card-body")
 
-        # Title (defensive cascade)
+        # --- Title ---
+        # CRITICAL: Do NOT check generic <h1> first! On miku-doujin.com,
+        # <h1 class="card-header"> is the Story/Parody banner (e.g. "โดจินทั่วไป").
         title = ""
-        title_el = soup.select_one("h1.entry-title, h1.post-title, h1, .post-title")
-        if title_el:
-            title = " ".join(title_el.get_text(strip=True).split())
-        if not title:
-            og_title = soup.find("meta", property="og:title")
-            if og_title and og_title.get("content"):
-                title = " ".join(og_title["content"].split())
+        og_title = soup.find("meta", property="og:title")
+        if og_title and og_title.get("content"):
+            title = _clean_site_title(og_title["content"])
+        if not title and meta_scope is not None and meta_scope.parent is not None:
+            hdr = meta_scope.parent.select_one(".card-header")
+            if hdr:
+                title = _clean_site_title(hdr.get_text(" ", strip=True))
         if not title and soup.title and soup.title.string:
-            title = " ".join(soup.title.string.split())
+            title = _clean_site_title(soup.title.string)
+        if not title:
+            title_el = soup.select_one("h1.entry-title, h1.post-title, h1, .post-title")
+            if title_el:
+                candidate = _clean_site_title(title_el.get_text(" ", strip=True))
+                if candidate.lower() not in _IGNORE_TAXONOMY_VALUES:
+                    title = candidate
 
-        # Description (defensive cascade)
+        # --- Description ---
         description = ""
-        desc_el = soup.select_one(".entry-content p, .post-content p, article p")
-        if desc_el:
-            description = desc_el.get_text(strip=True)
+        if meta_scope is not None:
+            desc_el = meta_scope.select_one("p")
+            if desc_el:
+                description = " ".join(desc_el.get_text(" ", strip=True).split())
+        if not description:
+            desc_el = soup.select_one(".entry-content p, .post-content p, article p")
+            if desc_el:
+                description = " ".join(desc_el.get_text(" ", strip=True).split())
         if not description:
             meta_desc = soup.find("meta", attrs={"name": "description"})
             if meta_desc and meta_desc.get("content"):
                 description = meta_desc["content"].strip()
 
-        # Images - real chapter images live under /uploads/<id>/...
-        # exclude ads (/pic/) and thumbnails (/uploads/thumbnail/)
-        imgs = []
-        seen_imgs = set()
-        for img in soup.find_all("img"):
-            raw_src = (
-                img.get("data-src")
-                or img.get("data-lazy-src")
-                or img.get("data-original")
-                or img.get("src")
-            )
-            src = _normalize_image_url(raw_src, source_url or self.base_url)
-            if not src:
-                continue
-            low = src.lower()
-            if "/uploads/" not in low:
-                continue
-            if any(ex in low for ex in self._IMG_EXCLUDE_SUBSTRS):
-                continue
-            if src in seen_imgs:
-                continue
-            seen_imgs.add(src)
-            imgs.append(src)
+        # --- Images & Episodes ---
+        imgs = self._extract_page_images(soup, source_url)
+        episode_urls = self._extract_episode_urls(soup, source_url)
 
-        # Genre tags (defensive selectors)
+        # --- Metadata scoped strictly inside .sr-card-body (zero sidebar pollution!) ---
         genres = []
         seen_genres = set()
-        for a in soup.select("a[href*='/genre/'], a[rel='tag'], .genres a"):
-            name = " ".join(a.get_text(strip=True).split())
-            if name and name.lower() not in seen_genres:
-                seen_genres.add(name.lower())
-                genres.append(name[:128])
+        artist = None
+        series_name = None
+        characters = []
+        seen_chars = set()
 
-        # Cover = normalized og:image or first chapter image
+        if meta_scope is not None:
+            for a in meta_scope.select("a[href*='/genre/']"):
+                name = " ".join(a.get_text(strip=True).split())
+                if name and name.lower() not in _IGNORE_TAXONOMY_VALUES and name.lower() not in seen_genres:
+                    seen_genres.add(name.lower())
+                    genres.append(name[:128])
+
+            for a in meta_scope.select("a[href*='/artist/']"):
+                name = " ".join(a.get_text(strip=True).split())
+                if name and name.lower() not in _IGNORE_TAXONOMY_VALUES:
+                    artist = name[:255]
+                    break
+
+            for a in meta_scope.select("a[href*='/story/']"):
+                name = " ".join(a.get_text(strip=True).split())
+                if name and name.lower() not in _IGNORE_TAXONOMY_VALUES:
+                    series_name = name[:255]
+                    break
+
+            for a in meta_scope.select("a[href*='/character/']"):
+                name = " ".join(a.get_text(strip=True).split())
+                if name and name.lower() not in _IGNORE_TAXONOMY_VALUES and name.lower() not in seen_chars:
+                    seen_chars.add(name.lower())
+                    characters.append(name[:128])
+        else:
+            # Fallback for non-standard / fixture HTML without .sr-card-body
+            for a in soup.select("a[href*='/genre/'], a[rel='tag'], .genres a"):
+                name = " ".join(a.get_text(strip=True).split())
+                if name and name.lower() not in _IGNORE_TAXONOMY_VALUES and name.lower() not in seen_genres:
+                    seen_genres.add(name.lower())
+                    genres.append(name[:128])
+
+        # Fallback artist/series from title brackets/parens ONLY if not found in .sr-card-body
+        if not artist:
+            a_match = ARTIST_RE.search(title or "")
+            if a_match:
+                cand = a_match.group(1).strip()[:255]
+                if cand and cand.lower() not in _IGNORE_TAXONOMY_VALUES:
+                    artist = cand
+        if not series_name:
+            title_no_brackets = ARTIST_RE.sub("", title or "")
+            s_match = SERIES_RE.search(title_no_brackets)
+            if s_match:
+                cand = s_match.group(1).strip()[:255]
+                # Avoid misclassifying "(ArtistName)" in Thai titles as a series
+                if cand and cand.lower() not in _IGNORE_TAXONOMY_VALUES:
+                    if not artist or cand.lower() not in artist.lower():
+                        series_name = cand
+
+        # --- Cover = normalized og:image or first chapter image ---
         cover = None
         og = soup.find("meta", property="og:image")
         if og and og.get("content"):
@@ -784,49 +1197,72 @@ class MikuScraper:
         if not cover and imgs:
             cover = imgs[0]
 
-        # Series & artist from title
-        series_name = None
-        artist = None
-        m = SERIES_RE.search(title or "")
-        if m:
-            series_name = m.group(1).strip()[:255] or None
-        a = ARTIST_RE.search(title or "")
-        if a:
-            artist = a.group(1).strip()[:255] or None
-
-        # Posted date
+        # --- Posted date ---
         posted_at = None
         time_el = soup.select_one("time[datetime]")
         if time_el and time_el.get("datetime"):
-            dt_raw = time_el["datetime"].strip()
-            try:
-                posted_at = datetime.fromisoformat(dt_raw.replace("Z", "+00:00")).replace(tzinfo=None)
-            except Exception:
-                for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
-                    try:
-                        posted_at = datetime.strptime(dt_raw[:19], fmt)
-                        break
-                    except ValueError:
-                        continue
+            posted_at = _parse_iso_datetime(time_el["datetime"])
+        if posted_at is None and meta_scope is not None:
+            dt_small = meta_scope.select_one(".sr-post-header small")
+            if dt_small:
+                posted_at = _parse_thai_relative_date(dt_small.get_text(" ", strip=True))
 
         return {
             "title": title[:512],
             "description": description,
             "cover_url": cover[:512] if cover else None,
             "images": imgs,
+            "episode_urls": episode_urls,
+            "episodes_fetched": 0,
             "genres": genres,
+            "characters": characters,
             "series": series_name,
             "artist": artist,
             "posted_at": posted_at,
             "source_url": source_url,
         }
 
+    def fetch_detail_result(self, url):
+        """Pure HTTP fetch + parse (thread-safe, zero DB access).
+
+        Supports both single-chapter pages and multi-episode series pages
+        (automatically follows table.table-episode links when landing page has 0 images).
+        Returns (detail_dict_or_None, status_str) where status_str is 'ok'|'not_found'|'cancelled'|'error'.
+        """
+        r, status = self.get_with_status(url)
+        if status != "ok" or not r:
+            return None, status
+
+        detail = self.parse_detail(r.text, url)
+
+        # Multi-episode series support: landing page has 0 images & an episode table
+        if not detail["images"] and detail.get("episode_urls"):
+            combined_imgs = []
+            seen_imgs = set()
+            eps_fetched = 0
+            for ep_url in detail["episode_urls"]:
+                if is_cancelled():
+                    return None, "cancelled"
+                ep_resp, ep_status = self.get_with_status(ep_url)
+                if ep_status != "ok" or not ep_resp:
+                    continue
+                eps_fetched += 1
+                ep_soup = _make_soup(ep_resp.text)
+                for img_url in self._extract_page_images(ep_soup, ep_url):
+                    if img_url not in seen_imgs:
+                        seen_imgs.add(img_url)
+                        combined_imgs.append(img_url)
+            detail["images"] = combined_imgs
+            detail["episodes_fetched"] = eps_fetched
+            if not detail.get("cover_url") and combined_imgs:
+                detail["cover_url"] = combined_imgs[0][:512]
+
+        return detail, "ok"
+
     def fetch_detail(self, url):
-        """Pure HTTP fetch + BeautifulSoup parse (thread-safe, zero DB access)."""
-        r = self.get(url)
-        if not r:
-            return None
-        return self.parse_detail(r.text, url)
+        """Backward-compatible wrapper returning detail dict or None."""
+        detail, _ = self.fetch_detail_result(url)
+        return detail
 
     # -------- Persist (main thread only) --------
     def upsert_manga(self, data, slug):
@@ -850,6 +1286,8 @@ class MikuScraper:
         imgs = data.get("images") or []
         if imgs or created:
             manga.page_count = len(imgs)
+        if imgs:
+            manga.is_published = True
 
         # Series
         if data.get("series"):
@@ -866,8 +1304,8 @@ class MikuScraper:
 
         db.session.flush()
 
-        # Tags (genres + artist) — batch lookup existing tags to reduce queries
-        wanted_tags = []  # list of (type, name, slug)
+        # Tags (genres + artist + characters) — batch lookup existing tags to reduce queries
+        wanted_tags = []
         for g in data.get("genres") or []:
             gslug = slugify(g) or g.lower()[:160]
             wanted_tags.append(("genre", g[:128], gslug[:160]))
@@ -875,8 +1313,10 @@ class MikuScraper:
             aname = data["artist"][:128]
             aslug = slugify(aname) or aname.lower()[:160]
             wanted_tags.append(("artist", aname, aslug[:160]))
+        for ch in data.get("characters") or []:
+            cslug = slugify(ch) or ch.lower()[:160]
+            wanted_tags.append(("character", ch[:128], cslug[:160]))
 
-        # Deduplicate wanted tags by (type, slug)
         uniq_wanted = {}
         for ttype, tname, tslug in wanted_tags:
             uniq_wanted.setdefault((ttype, tslug), tname)
@@ -920,14 +1360,17 @@ class MikuScraper:
 # =====================================================================
 
 def _incomplete_manga_filter():
-    """SQLAlchemy filter matching any Manga with missing pages or missing cover."""
+    """SQLAlchemy filter matching any published Manga with missing pages or missing cover."""
     has_pages = exists().where(Page.manga_id == Manga.id)
-    return or_(
-        Manga.page_count.is_(None),
-        Manga.page_count <= 0,
-        Manga.cover_url.is_(None),
-        func.trim(Manga.cover_url) == "",
-        ~has_pages,
+    return and_(
+        Manga.is_published == True,  # noqa: E712
+        or_(
+            Manga.page_count.is_(None),
+            Manga.page_count <= 0,
+            Manga.cover_url.is_(None),
+            func.trim(Manga.cover_url) == "",
+            ~has_pages,
+        ),
     )
 
 
@@ -953,7 +1396,7 @@ def is_manga_incomplete(manga_id_or_row):
 
 
 def count_incomplete_manga():
-    """Return exact count of Manga with page_count <= 0, 0 Page rows, or empty cover_url."""
+    """Return exact count of published Manga with page_count <= 0, 0 Page rows, or empty cover_url."""
     return int(
         db.session.query(func.count(Manga.id))
         .filter(_incomplete_manga_filter())
@@ -1009,9 +1452,9 @@ def _get_complete_slugs(slugs):
 
 
 def _iter_concurrent_detail_fetches(scraper, work_items, concurrency=4):
-    """Fetch detail pages concurrently in bounded chunks; yields (item, detail_or_None).
+    """Fetch detail pages concurrently in bounded chunks; yields (item, detail_or_None, status_str).
 
-    Workers ONLY execute pure HTTP GET + BeautifulSoup parse (`scraper.fetch_detail`).
+    Workers ONLY execute pure HTTP GET + BeautifulSoup parse (`scraper.fetch_detail_result`).
     All SQLAlchemy DB writes remain serialized on the caller's main thread.
     """
     if not work_items:
@@ -1021,7 +1464,8 @@ def _iter_concurrent_detail_fetches(scraper, work_items, concurrency=4):
         for item in work_items:
             if is_cancelled():
                 break
-            yield item, scraper.fetch_detail(item["url"])
+            detail, status = scraper.fetch_detail_result(item["url"])
+            yield item, detail, status
         return
 
     chunk_size = max(workers * 3, 12)
@@ -1031,17 +1475,17 @@ def _iter_concurrent_detail_fetches(scraper, work_items, concurrency=4):
                 break
             chunk = work_items[start:start + chunk_size]
             future_map = {
-                pool.submit(scraper.fetch_detail, item["url"]): item
+                pool.submit(scraper.fetch_detail_result, item["url"]): item
                 for item in chunk
             }
             for fut in as_completed(future_map):
                 item = future_map[fut]
                 try:
-                    detail = fut.result()
+                    detail, status = fut.result()
                 except Exception as ex:
-                    log.warning("worker fetch_detail failed for %s: %s", item.get("url"), ex)
-                    detail = None
-                yield item, detail
+                    log.warning("worker fetch_detail_result failed for %s: %s", item.get("url"), ex)
+                    detail, status = None, "error"
+                yield item, detail, status
                 if is_cancelled():
                     for pending_fut in future_map:
                         pending_fut.cancel()
@@ -1152,11 +1596,14 @@ def run_scrape(app, max_pages=None, max_items=None, pages=None, concurrency=4):
 def _run_scrape_locked(app, max_pages=2, max_items=None, concurrency=4):
     set_progress(
         is_running=True,
+        pid=os.getpid(),
         mode="quick",
         task="Quick Sync",
         current=0,
         total=0,
-        message="Initializing...",
+        current_title="",
+        message="กำลังเริ่มต้นซิงก์ล่าสุด...",
+        log_entry=("info", f"เริ่ม Quick Sync {max_pages} หน้า ({concurrency} threads)"),
         reset=True,
     )
     with app.app_context():
@@ -1181,7 +1628,7 @@ def _run_scrape_locked(app, max_pages=2, max_items=None, concurrency=4):
         )
         try:
             seen_slugs = set()
-            work_items = []  # dicts: {slug, url, title, state}
+            work_items = []
 
             for p in range(1, max_pages + 1):
                 if is_cancelled():
@@ -1191,15 +1638,16 @@ def _run_scrape_locked(app, max_pages=2, max_items=None, concurrency=4):
                 set_progress(
                     is_running=True,
                     skipped=skipped,
-                    message=f"Scanning listing page {p}/{max_pages}...",
+                    current_title=f"สแกนหน้ารายการ {p}/{max_pages}",
+                    message=f"กำลังสแกนหน้ารายการ {p}/{max_pages}...",
                 )
                 items = scraper.fetch_listing(p)
                 pages_scanned = p
                 if not items:
                     log.info("Listing page %d returned 0 items", p)
+                    append_scrape_log("warn", f"หน้า {p} ไม่พบรายการ")
                     continue
 
-                # Deduplicate within this page and across earlier pages
                 page_unique = []
                 for it in items:
                     slug = it["slug"]
@@ -1238,13 +1686,19 @@ def _run_scrape_locked(app, max_pages=2, max_items=None, concurrency=4):
                             "state": "new",
                         })
 
+                append_scrape_log(
+                    "info",
+                    f"หน้า {p}: ใหม่ {page_new}, ซ่อม {page_incomplete}, ข้ามซ้ำ {page_complete}",
+                )
+
                 if page_new == 0 and page_incomplete == 0 and page_complete > 0:
                     early_stopped_page = p
                     log.info("all duplicates on page %d — stopping early", p)
                     set_progress(
                         is_running=True,
                         skipped=skipped,
-                        message=f"All duplicates on page {p} — stopping early",
+                        message=f"หน้า {p} ซ้ำทั้งหมด — หยุดสแกนเร็ว",
+                        log_entry=("info", f"หน้า {p} ซ้ำ 100% — หยุดสแกนอัตโนมัติ"),
                     )
                     break
 
@@ -1261,45 +1715,61 @@ def _run_scrape_locked(app, max_pages=2, max_items=None, concurrency=4):
                 repaired=repaired,
                 skipped=skipped,
                 failed=failed,
-                message=f"Fetching {total_items} new/incomplete items (skipped {skipped} complete)...",
+                message=f"กำลังดึง {total_items} เรื่อง (ข้ามซ้ำ {skipped} เรื่อง)...",
             )
 
             processed = 0
             if final_status == "success" and work_items:
-                for item, detail in _iter_concurrent_detail_fetches(
+                for item, detail, status in _iter_concurrent_detail_fetches(
                     scraper, work_items, concurrency=concurrency
                 ):
-                    if is_cancelled():
+                    if is_cancelled() or status == "cancelled":
                         final_status = "failed"
                         final_message = "Canceled by user"
                         break
 
                     processed += 1
                     slug = item["slug"]
-                    if not detail:
+                    display_title = (detail.get("title") if detail else "") or item.get("title") or slug
+                    entry = None
+
+                    if status == "not_found":
+                        skipped += 1
+                        entry = ("warn", f"404 ไม่พบต้นทาง: {slug}")
+                    elif not detail:
                         failed += 1
+                        entry = ("err", f"ดึงไม่สำเร็จ: {slug}")
                     else:
-                        ok, created, _, _ = _persist_manga_with_retry(scraper, detail, slug)
+                        ok, created, _, err = _persist_manga_with_retry(scraper, detail, slug)
+                        img_cnt = len(detail.get("images") or [])
+                        ep_cnt = detail.get("episodes_fetched") or 0
+                        ep_note = f" ({ep_cnt} ตอน)" if ep_cnt else ""
                         if not ok:
                             failed += 1
+                            entry = ("err", f"บันทึกไม่สำเร็จ {slug}: {str(err)[:80]}")
                         elif item["state"] == "incomplete":
                             repaired += 1
                             updated += 1
+                            entry = ("ok", f"ซ่อมแล้ว: {display_title[:60]} ({img_cnt} หน้า{ep_note})")
                         elif created:
                             added += 1
+                            entry = ("ok", f"เพิ่มใหม่: {display_title[:60]} ({img_cnt} หน้า{ep_note})")
                         else:
                             updated += 1
+                            entry = ("ok", f"อัปเดต: {display_title[:60]} ({img_cnt} หน้า{ep_note})")
 
                     set_progress(
                         is_running=True,
                         current=processed,
                         total=total_items,
+                        current_title=display_title[:160],
                         added=added,
                         updated=updated,
                         repaired=repaired,
                         skipped=skipped,
                         failed=failed,
-                        message=f"Processed: {slug[:35]}",
+                        message=f"ประมวลผล: {slug[:40]}",
+                        log_entry=entry,
                     )
 
             if final_status == "success":
@@ -1322,7 +1792,14 @@ def _run_scrape_locked(app, max_pages=2, max_items=None, concurrency=4):
                 items_updated=updated,
                 message=final_message,
             )
-            set_progress(is_running=False)
+            set_progress(
+                is_running=False,
+                message=final_message,
+                log_entry=(
+                    "ok" if final_status == "success" else "err",
+                    f"เสร็จสิ้น Quick Sync: {final_message}",
+                ),
+            )
         return {
             "added": added,
             "updated": updated,
@@ -1335,11 +1812,11 @@ def _run_scrape_locked(app, max_pages=2, max_items=None, concurrency=4):
 
 
 # =====================================================================
-# Link-only crawl + on-demand fetch from SourceLink queue
+# Link-only crawl (Sitemap-first + Pagination fallback) + Queue Fetch
 # =====================================================================
 
 def crawl_all_links(app, max_pages=None, stop_when_no_new=True):
-    """Walk listing pages and persist link list to source_links (slug+url+title)."""
+    """Discover chapter URLs via /sitemap.xml (when unlimited) or pagination, persisting to source_links."""
     if not _SCRAPE_LOCK.acquire(blocking=False):
         return {"discovered": 0, "status": "skipped"}
     try:
@@ -1351,14 +1828,72 @@ def crawl_all_links(app, max_pages=None, stop_when_no_new=True):
         _SCRAPE_LOCK.release()
 
 
+def _persist_source_links_batch(items):
+    """Bulk-insert new SourceLink rows from item dicts; returns (new_count, skipped_count)."""
+    if not items:
+        return 0, 0
+    slugs = [it["slug"] for it in items]
+    existing_rows = SourceLink.query.filter(SourceLink.slug.in_(slugs)).all()
+    existing_by_slug = {row.slug: row for row in existing_rows}
+
+    new_in_batch = 0
+    skipped_in_batch = 0
+    new_objs = []
+    for it in items:
+        slug = it["slug"]
+        existing = existing_by_slug.get(slug)
+        if existing:
+            skipped_in_batch += 1
+            if not existing.title and it.get("title"):
+                existing.title = it["title"][:512]
+            continue
+        sl = SourceLink(
+            slug=slug,
+            url=it["url"][:512],
+            title=(it.get("title") or "")[:512],
+            status="pending",
+        )
+        new_objs.append(sl)
+        existing_by_slug[slug] = sl
+        new_in_batch += 1
+
+    if new_objs:
+        try:
+            db.session.add_all(new_objs)
+            db.session.commit()
+            return new_in_batch, skipped_in_batch
+        except Exception as batch_err:
+            db.session.rollback()
+            log.warning("Batch SourceLink insert failed (%s); falling back to per-item", batch_err)
+            saved = 0
+            for sl in new_objs:
+                try:
+                    if not SourceLink.query.filter_by(slug=sl.slug).first():
+                        db.session.add(sl)
+                        db.session.commit()
+                        saved += 1
+                except Exception:
+                    db.session.rollback()
+            return saved, skipped_in_batch
+    else:
+        try:
+            db.session.commit()
+        except Exception:
+            db.session.rollback()
+        return 0, skipped_in_batch
+
+
 def _crawl_all_links_locked(app, max_pages=None, stop_when_no_new=True):
     set_progress(
         is_running=True,
+        pid=os.getpid(),
         mode="crawl",
         task="Crawl All Links",
         current=0,
         total=0,
-        message="Detecting pages...",
+        current_title="",
+        message="กำลังเตรียมเก็บรายการ URL...",
+        log_entry=("info", f"เริ่ม Crawl Links (max_pages={max_pages or 'sitemap/all'})"),
         reset=True,
     )
     with app.app_context():
@@ -1374,108 +1909,103 @@ def _crawl_all_links_locked(app, max_pages=None, stop_when_no_new=True):
         discovered = 0
         skipped = 0
         page = 1
-        no_items_streak = 0
-        no_new_streak = 0
         final_status = "success"
         final_message = ""
-        total_pages = None
-
-        if not max_pages:
-            try:
-                total_pages = scraper.detect_total_pages()
-                log.info("detected total pages on miku-doujin: %s", total_pages)
-            except Exception as e:
-                log.warning("detect_total_pages failed: %s", e)
-        hard_limit = max_pages or total_pages or 9999
-        set_progress(is_running=True, total=hard_limit)
+        used_sitemap = False
 
         try:
-            while page <= hard_limit:
-                if is_cancelled():
-                    final_status = "failed"
-                    final_message = "Canceled by user"
-                    break
+            # Fast path: when full-site crawl (max_pages is None), try /sitemap.xml first!
+            if not max_pages:
                 set_progress(
                     is_running=True,
-                    current=page,
-                    total=hard_limit,
-                    added=discovered,
-                    skipped=skipped,
-                    message=f"Crawling page {page}/{hard_limit}...",
+                    current_title="กำลังดาวน์โหลด /sitemap.xml",
+                    message="กำลังดึงรายการ URL จาก /sitemap.xml...",
                 )
-                items = scraper.fetch_listing(page)
-                if not items:
-                    no_items_streak += 1
-                    if no_items_streak >= 3:
-                        log.info("3 consecutive empty pages — stopping crawl")
-                        break
-                    page += 1
-                    continue
+                sitemap_items = scraper.fetch_sitemap()
+                if sitemap_items:
+                    used_sitemap = True
+                    total_urls = len(sitemap_items)
+                    append_scrape_log("ok", f"พบ {total_urls:,} URL สะอาดจาก /sitemap.xml")
+                    chunk_size = 500
+                    for start in range(0, total_urls, chunk_size):
+                        if is_cancelled():
+                            final_status = "failed"
+                            final_message = "Canceled by user"
+                            break
+                        chunk = sitemap_items[start:start + chunk_size]
+                        new_cnt, skip_cnt = _persist_source_links_batch(chunk)
+                        discovered += new_cnt
+                        skipped += skip_cnt
+                        done_so_far = min(total_urls, start + len(chunk))
+                        set_progress(
+                            is_running=True,
+                            current=done_so_far,
+                            total=total_urls,
+                            current_title=f"บันทึก Sitemap {done_so_far:,}/{total_urls:,}",
+                            added=discovered,
+                            skipped=skipped,
+                            message=f"ตรวจสอบแล้ว {done_so_far:,}/{total_urls:,} URL (ใหม่ {discovered:,})",
+                        )
+                    if final_status == "success":
+                        final_message = f"crawl_links via sitemap.xml total={total_urls} new={discovered} skipped={skipped}"
+
+            # Pagination path (when max_pages is specified or sitemap unavailable)
+            if not used_sitemap:
+                total_pages = None
+                if not max_pages:
+                    try:
+                        total_pages = scraper.detect_total_pages()
+                        log.info("detected total pages on miku-doujin: %s", total_pages)
+                    except Exception as e:
+                        log.warning("detect_total_pages failed: %s", e)
+                hard_limit = max_pages or total_pages or 9999
+                set_progress(is_running=True, total=hard_limit)
+
                 no_items_streak = 0
-
-                # Bulk lookup existing SourceLinks for this page
-                page_slugs = [it["slug"] for it in items]
-                existing_rows = SourceLink.query.filter(SourceLink.slug.in_(page_slugs)).all()
-                existing_by_slug = {row.slug: row for row in existing_rows}
-
-                new_in_page = 0
-                new_objs = []
-                for it in items:
-                    slug = it["slug"]
-                    existing = existing_by_slug.get(slug)
-                    if existing:
-                        skipped += 1
-                        if not existing.title and it.get("title"):
-                            existing.title = it["title"][:512]
-                        continue
-                    sl = SourceLink(
-                        slug=slug,
-                        url=it["url"][:512],
-                        title=(it.get("title") or "")[:512],
-                        status="pending",
-                    )
-                    new_objs.append(sl)
-                    existing_by_slug[slug] = sl
-                    new_in_page += 1
-
-                if new_objs:
-                    try:
-                        db.session.add_all(new_objs)
-                        db.session.commit()
-                        discovered += new_in_page
-                    except Exception as batch_err:
-                        db.session.rollback()
-                        log.warning("Batch insert failed on page %d (%s); falling back to per-item", page, batch_err)
-                        for sl in new_objs:
-                            try:
-                                if not SourceLink.query.filter_by(slug=sl.slug).first():
-                                    db.session.add(sl)
-                                    db.session.commit()
-                                    discovered += 1
-                            except Exception:
-                                db.session.rollback()
-                else:
-                    # Commit any title backfills
-                    try:
-                        db.session.commit()
-                    except Exception:
-                        db.session.rollback()
-
-                log.info(
-                    "crawl page %d: items=%d new=%d total_discovered=%d",
-                    page, len(items), new_in_page, discovered,
-                )
-                if stop_when_no_new and new_in_page == 0:
-                    no_new_streak += 1
-                    if no_new_streak >= 3:
-                        log.info("stop_when_no_new: 3 consecutive pages with no new links")
+                no_new_streak = 0
+                while page <= hard_limit:
+                    if is_cancelled():
+                        final_status = "failed"
+                        final_message = "Canceled by user"
                         break
-                else:
-                    no_new_streak = 0
-                page += 1
+                    set_progress(
+                        is_running=True,
+                        current=page,
+                        total=hard_limit,
+                        current_title=f"หน้า {page}/{hard_limit}",
+                        added=discovered,
+                        skipped=skipped,
+                        message=f"กำลังเก็บลิงก์หน้า {page}/{hard_limit}...",
+                    )
+                    items = scraper.fetch_listing(page)
+                    if not items:
+                        no_items_streak += 1
+                        if no_items_streak >= 3:
+                            log.info("3 consecutive empty pages — stopping crawl")
+                            break
+                        page += 1
+                        continue
+                    no_items_streak = 0
 
-            if final_status == "success":
-                final_message = f"crawl_links pages={page - 1}/{total_pages or '?'} new={discovered}"
+                    new_in_page, skip_in_page = _persist_source_links_batch(items)
+                    discovered += new_in_page
+                    skipped += skip_in_page
+                    append_scrape_log(
+                        "info",
+                        f"หน้า {page}: พบ {len(items)} รายการ (ใหม่ {new_in_page}, ซ้ำ {skip_in_page})",
+                    )
+
+                    if stop_when_no_new and new_in_page == 0:
+                        no_new_streak += 1
+                        if no_new_streak >= 3:
+                            append_scrape_log("info", "ไม่มีลิงก์ใหม่ 3 หน้าติดกัน — หยุด Crawl")
+                            break
+                    else:
+                        no_new_streak = 0
+                    page += 1
+
+                if final_status == "success":
+                    final_message = f"crawl_links pages={page - 1}/{total_pages or '?'} new={discovered}"
         except Exception as e:
             db.session.rollback()
             final_status = "failed"
@@ -1489,8 +2019,21 @@ def _crawl_all_links_locked(app, max_pages=None, stop_when_no_new=True):
                 items_added=discovered,
                 message=final_message,
             )
-            set_progress(is_running=False)
-        return {"discovered": discovered, "pages": page - 1, "status": final_status}
+            set_progress(
+                is_running=False,
+                message=final_message,
+                log_entry=(
+                    "ok" if final_status == "success" else "err",
+                    f"เสร็จสิ้น Crawl: {final_message}",
+                ),
+            )
+        return {
+            "discovered": discovered,
+            "skipped": skipped,
+            "pages": 0 if used_sitemap else (page - 1),
+            "used_sitemap": used_sitemap,
+            "status": final_status,
+        }
 
 
 def fetch_pending_links(app, limit=50, concurrency=4):
@@ -1553,11 +2096,14 @@ def _fetch_links_locked(
 ):
     set_progress(
         is_running=True,
+        pid=os.getpid(),
         mode=mode,
         task=task_label,
         current=0,
         total=0,
-        message="Preparing queue...",
+        current_title="",
+        message="กำลังเตรียมคิว...",
+        log_entry=("info", f"เริ่ม {task_label} (limit={limit or 'all'}, {concurrency} threads)"),
         reset=True,
     )
     with app.app_context():
@@ -1589,16 +2135,14 @@ def _fetch_links_locked(
             q = q.order_by(SourceLink.discovered_at.asc())
             if limit:
                 q = q.limit(limit)
-            # Snapshot lightweight tuples so session rollbacks never expire/detach loop objects
-            link_rows = [(sl.id, sl.slug, sl.url) for sl in q.all()]
+            link_rows = [(sl.id, sl.slug, sl.url, sl.title or "") for sl in q.all()]
             total_links = len(link_rows)
 
-            # Smart 3-way dedup before issuing HTTP requests
-            classified = _classify_slugs_bulk([slug for _, slug, _ in link_rows])
+            classified = _classify_slugs_bulk([slug for _, slug, _, _ in link_rows])
             work_items = []
             processed = 0
 
-            for sl_id, sl_slug, sl_url in link_rows:
+            for sl_id, sl_slug, sl_url, sl_title in link_rows:
                 info = classified[sl_slug]
                 if info["state"] == "complete":
                     skipped += 1
@@ -1617,6 +2161,7 @@ def _fetch_links_locked(
                         "sl_id": sl_id,
                         "slug": sl_slug,
                         "url": sl_url,
+                        "title": sl_title,
                         "state": info["state"],
                     })
 
@@ -1635,13 +2180,14 @@ def _fetch_links_locked(
                 repaired=repaired,
                 skipped=skipped,
                 failed=failed,
-                message=f"Queued {len(work_items)} to fetch ({skipped} complete skipped)",
+                message=f"คิวพร้อมดึง {len(work_items)} รายการ (ข้ามซ้ำสมบูรณ์ {skipped})",
+                log_entry=("info", f"คิว {total_links} รายการ: ดึง {len(work_items)}, ข้ามซ้ำ {skipped}"),
             )
 
-            for item, detail in _iter_concurrent_detail_fetches(
+            for item, detail, status in _iter_concurrent_detail_fetches(
                 scraper, work_items, concurrency=concurrency
             ):
-                if is_cancelled():
+                if is_cancelled() or status == "cancelled":
                     final_status = "failed"
                     final_message = "Canceled by user"
                     break
@@ -1649,31 +2195,53 @@ def _fetch_links_locked(
                 processed += 1
                 sl_id = item["sl_id"]
                 sl_slug = item["slug"]
+                display_title = (detail.get("title") if detail else "") or item.get("title") or sl_slug
+                entry = None
 
-                if not detail:
+                if status == "not_found":
+                    # Cleanly mark 404/deleted/polluted links as 'skipped' so they aren't endlessly retried
+                    skipped += 1
+                    try:
+                        sl = db.session.get(SourceLink, sl_id)
+                        if sl:
+                            sl.status = "skipped"
+                            sl.error = "HTTP 404 Not Found (deleted/invalid upstream)"
+                            sl.fetched_at = datetime.utcnow()
+                            db.session.commit()
+                    except Exception:
+                        db.session.rollback()
+                    entry = ("warn", f"404 ข้ามถาวร: {sl_slug}")
+                elif not detail:
                     try:
                         sl = db.session.get(SourceLink, sl_id)
                         if sl:
                             sl.status = "failed"
-                            sl.error = "fetch_detail returned None"
+                            sl.error = "HTTP fetch error (transient)"
                             sl.fetched_at = datetime.utcnow()
                             db.session.commit()
                     except Exception:
                         db.session.rollback()
                     failed += 1
+                    entry = ("err", f"ดึงไม่สำเร็จ: {sl_slug}")
                 else:
                     ok, created, _, last_err = _persist_manga_with_retry(
                         scraper, detail, sl_slug, source_link_id=sl_id
                     )
                     if ok:
                         fetched += 1
+                        img_cnt = len(detail.get("images") or [])
+                        ep_cnt = detail.get("episodes_fetched") or 0
+                        ep_note = f" ({ep_cnt} ตอน)" if ep_cnt else ""
                         if item["state"] == "incomplete":
                             repaired += 1
                             updated += 1
+                            entry = ("ok", f"ซ่อมแล้ว: {display_title[:60]} ({img_cnt} หน้า{ep_note})")
                         elif created:
                             added += 1
+                            entry = ("ok", f"เพิ่มใหม่: {display_title[:60]} ({img_cnt} หน้า{ep_note})")
                         else:
                             updated += 1
+                            entry = ("ok", f"อัปเดต: {display_title[:60]} ({img_cnt} หน้า{ep_note})")
                     else:
                         failed += 1
                         try:
@@ -1685,17 +2253,20 @@ def _fetch_links_locked(
                                 db.session.commit()
                         except Exception:
                             db.session.rollback()
+                        entry = ("err", f"บันทึกไม่สำเร็จ {sl_slug}: {str(last_err)[:80]}")
 
                 set_progress(
                     is_running=True,
                     current=processed,
                     total=total_links,
+                    current_title=display_title[:160],
                     added=added,
                     updated=updated,
                     repaired=repaired,
                     skipped=skipped,
                     failed=failed,
-                    message=f"Fetched: {sl_slug[:35]}",
+                    message=f"ดึงแล้ว: {sl_slug[:40]}",
+                    log_entry=entry,
                 )
 
             if final_status == "success":
@@ -1716,7 +2287,14 @@ def _fetch_links_locked(
                 items_updated=updated,
                 message=final_message,
             )
-            set_progress(is_running=False)
+            set_progress(
+                is_running=False,
+                message=final_message,
+                log_entry=(
+                    "ok" if final_status == "success" else "err",
+                    f"เสร็จสิ้น {task_label}: {final_message}",
+                ),
+            )
         return {
             "fetched": fetched,
             "added": added,
@@ -1735,11 +2313,11 @@ def _fetch_links_locked(
 def repair_incomplete_manga(app, limit=50, concurrency=4):
     """Find incomplete Manga in DB, re-fetch their source_url concurrently, and restore pages/cover."""
     if not _SCRAPE_LOCK.acquire(blocking=False):
-        return {"repaired": 0, "updated": 0, "failed": 0, "total": 0, "status": "skipped"}
+        return {"repaired": 0, "updated": 0, "skipped": 0, "failed": 0, "total": 0, "status": "skipped"}
     try:
         with _file_lock(JOB_LOCK_PATH, blocking=False) as acquired:
             if not acquired:
-                return {"repaired": 0, "updated": 0, "failed": 0, "total": 0, "status": "skipped"}
+                return {"repaired": 0, "updated": 0, "skipped": 0, "failed": 0, "total": 0, "status": "skipped"}
             return _repair_incomplete_manga_locked(
                 app,
                 limit=limit,
@@ -1752,11 +2330,14 @@ def repair_incomplete_manga(app, limit=50, concurrency=4):
 def _repair_incomplete_manga_locked(app, limit=50, concurrency=4):
     set_progress(
         is_running=True,
+        pid=os.getpid(),
         mode="repair",
         task="Repair Incomplete",
         current=0,
         total=0,
-        message="Scanning incomplete manga...",
+        current_title="",
+        message="กำลังค้นหาเรื่องที่ไม่สมบูรณ์...",
+        log_entry=("info", f"เริ่มซ่อมเรื่องไม่สมบูรณ์ (limit={limit or 'all'}, {concurrency} threads)"),
         reset=True,
     )
     with app.app_context():
@@ -1771,6 +2352,7 @@ def _repair_incomplete_manga_locked(app, limit=50, concurrency=4):
         )
 
         repaired = 0
+        skipped = 0
         failed = 0
         total_targets = 0
         final_status = "success"
@@ -1785,7 +2367,7 @@ def _repair_incomplete_manga_locked(app, limit=50, concurrency=4):
             if limit:
                 q = q.limit(int(limit))
             targets = [
-                {"manga_id": m.id, "slug": m.slug, "url": m.source_url}
+                {"manga_id": m.id, "slug": m.slug, "url": m.source_url, "title": m.title or m.slug}
                 for m in q.all()
                 if m.source_url
             ]
@@ -1796,42 +2378,77 @@ def _repair_incomplete_manga_locked(app, limit=50, concurrency=4):
                 current=0,
                 total=total_targets,
                 repaired=0,
+                skipped=0,
                 failed=0,
-                message=f"Found {total_targets} incomplete manga to repair",
+                message=f"พบ {total_targets} เรื่องไม่สมบูรณ์ที่ต้องซ่อม",
+                log_entry=("info", f"พบเป้าหมายซ่อม {total_targets} เรื่อง"),
             )
 
             processed = 0
-            for item, detail in _iter_concurrent_detail_fetches(
+            for item, detail, status in _iter_concurrent_detail_fetches(
                 scraper, targets, concurrency=concurrency
             ):
-                if is_cancelled():
+                if is_cancelled() or status == "cancelled":
                     final_status = "failed"
                     final_message = "Canceled by user"
                     break
 
                 processed += 1
                 slug = item["slug"]
-                if not detail:
+                manga_id_orig = item["manga_id"]
+                display_title = (detail.get("title") if detail else "") or item.get("title") or slug
+                entry = None
+
+                if status == "not_found":
+                    # Deleted upstream (HTTP 404): hide from storefront & mark SourceLink skipped so it won't loop forever
+                    skipped += 1
+                    try:
+                        m_row = db.session.get(Manga, manga_id_orig)
+                        if m_row:
+                            m_row.is_published = False
+                        sl_row = SourceLink.query.filter_by(slug=slug).first()
+                        if sl_row:
+                            sl_row.status = "skipped"
+                            sl_row.error = "HTTP 404 Not Found (deleted upstream)"
+                            sl_row.fetched_at = datetime.utcnow()
+                        db.session.commit()
+                    except Exception:
+                        db.session.rollback()
+                    entry = ("warn", f"404 ต้นทางถูกลบ (ซ่อนแล้ว): {slug}")
+                elif not detail:
                     failed += 1
+                    entry = ("err", f"ดึงไม่สำเร็จ: {slug}")
                 else:
-                    ok, _, manga_id, _ = _persist_manga_with_retry(scraper, detail, slug)
+                    ok, _, manga_id, err = _persist_manga_with_retry(scraper, detail, slug)
+                    img_cnt = len(detail.get("images") or [])
+                    ep_cnt = detail.get("episodes_fetched") or 0
+                    ep_note = f" ({ep_cnt} ตอน)" if ep_cnt else ""
                     if ok and manga_id and not is_manga_incomplete(manga_id):
                         repaired += 1
+                        entry = ("ok", f"ซ่อมสำเร็จ: {display_title[:60]} ({img_cnt} หน้า{ep_note})")
                     else:
                         failed += 1
+                        reason = err or (f"พบ {img_cnt} หน้า" if ok else "บันทึกไม่สำเร็จ")
+                        entry = ("warn", f"ยังไม่สมบูรณ์ {slug}: {str(reason)[:80]}")
 
                 set_progress(
                     is_running=True,
                     current=processed,
                     total=total_targets,
+                    current_title=display_title[:160],
                     updated=repaired,
                     repaired=repaired,
+                    skipped=skipped,
                     failed=failed,
-                    message=f"Repairing: {slug[:35]}",
+                    message=f"ซ่อม: {slug[:40]}",
+                    log_entry=entry,
                 )
 
             if final_status == "success":
-                final_message = f"repair_incomplete total={total_targets} repaired={repaired} failed={failed}"
+                final_message = (
+                    f"repair_incomplete total={total_targets} repaired={repaired} "
+                    f"skipped_404={skipped} failed={failed}"
+                )
         except Exception as e:
             db.session.rollback()
             final_status = "failed"
@@ -1846,10 +2463,18 @@ def _repair_incomplete_manga_locked(app, limit=50, concurrency=4):
                 items_updated=repaired,
                 message=final_message,
             )
-            set_progress(is_running=False)
+            set_progress(
+                is_running=False,
+                message=final_message,
+                log_entry=(
+                    "ok" if final_status == "success" else "err",
+                    f"เสร็จสิ้นซ่อมเรื่องไม่สมบูรณ์: {final_message}",
+                ),
+            )
         return {
             "repaired": repaired,
             "updated": repaired,
+            "skipped": skipped,
             "failed": failed,
             "total": total_targets,
             "status": final_status,
@@ -1899,7 +2524,7 @@ def retry_failed_links(app, limit=50, concurrency=4):
 
 def reset_all_data(app):
     """Wipe scraped data (manga, pages, tags, series, links, favorites, history). Keeps users & settings."""
-    set_progress(is_running=False)
+    set_progress(is_running=False, reset=True)
     tables = [
         "favorites",
         "reading_history",

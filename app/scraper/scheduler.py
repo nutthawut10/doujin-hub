@@ -15,7 +15,8 @@ from flask import current_app, has_app_context
 
 from ..extensions import db
 from ..models import Setting
-from .miku import count_incomplete_manga, repair_incomplete_manga, run_scrape
+from .miku import get_progress
+from .worker import start_background_job
 
 try:
     import fcntl  # Linux / POSIX
@@ -352,36 +353,41 @@ def _release_scheduler_lock():
 # =====================================================================
 
 def _run_scheduled_scrape(app):
-    """Execute one scheduled auto-scrape + optional auto-repair cycle."""
+    """Trigger one scheduled auto-sync (+ optional auto-repair) via the detached worker.
+
+    Coordinates cleanly with the cross-process worker lock so it never collides with
+    a manual background job or blocks Gunicorn worker threads.
+    """
     try:
         cfg = get_schedule_config(app)
         if not cfg["enabled"]:
             log.info("scheduled scrape skipped (disabled in DB settings)")
             return
 
-        res = run_scrape(app, pages=cfg["pages"], concurrency=cfg["concurrency"])
-        log.info("scheduled scrape finished: %s", res)
+        prog = get_progress()
+        if prog.get("is_running"):
+            log.info(
+                "scheduled scrape skipped (worker already running: mode=%s pid=%s)",
+                prog.get("mode"),
+                prog.get("pid"),
+            )
+            return
 
-        if cfg["auto_repair"]:
-            with app.app_context():
-                incomplete = count_incomplete_manga()
-            if incomplete > 0:
-                log.info(
-                    "scheduled auto-repair starting: %d incomplete (limit=%d, concurrency=%d)",
-                    incomplete,
-                    cfg["repair_limit"],
-                    cfg["concurrency"],
-                )
-                rep_res = repair_incomplete_manga(
-                    app,
-                    limit=cfg["repair_limit"],
-                    concurrency=cfg["concurrency"],
-                )
-                log.info("scheduled auto-repair finished: %s", rep_res)
+        ok, msg = start_background_job(
+            "scheduled_sync",
+            pages=cfg["pages"],
+            concurrency=cfg["concurrency"],
+            auto_repair=cfg["auto_repair"],
+            repair_limit=cfg["repair_limit"],
+        )
+        if ok:
+            log.info("scheduled scrape launched detached worker: %s", msg)
+        else:
+            log.info("scheduled scrape skipped by worker lock: %s", msg)
     except Exception as e:
-        log.exception("scheduled scrape failed: %s", e)
+        log.exception("scheduled scrape trigger failed: %s", e)
     finally:
-        # Refresh next_run_at in DB after run
+        # Refresh next_run_at in DB after trigger
         if _scheduler is not None and _scheduler.running:
             job = _scheduler.get_job(_JOB_ID_SCRAPE)
             with app.app_context():

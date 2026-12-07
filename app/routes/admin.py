@@ -1,5 +1,4 @@
 import os
-import threading
 from functools import wraps
 from urllib.parse import urlparse
 
@@ -24,18 +23,16 @@ from ..models import (
     manga_tags,
 )
 from ..scraper.miku import (
-    run_scrape,
-    crawl_all_links,
-    fetch_pending_links,
-    fetch_selected_links,
-    repair_incomplete_manga,
-    retry_failed_links,
     count_incomplete_manga,
     get_progress,
     request_cancel,
     cleanup_stuck_jobs,
     create_http_session,
     reset_all_data,
+)
+from ..scraper.worker import (
+    start_background_job,
+    force_stop_job,
 )
 from ..scraper.scheduler import (
     get_schedule_config,
@@ -351,9 +348,13 @@ def scraper():
         )
 
         if action == "save_schedule":
+            raw_enabled = (request.form.get("enabled") or "").strip().lower()
+            enabled = raw_enabled not in ("", "0", "false", "off", "no")
+
             raw_interval = (request.form.get("interval_minutes") or "").strip()
-            if raw_interval == "custom":
-                raw_interval = (request.form.get("interval_custom") or "").strip()
+            raw_custom = (request.form.get("interval_custom") or "").strip()
+            if raw_interval == "custom" or (not raw_interval and raw_custom):
+                raw_interval = raw_custom
             interval_minutes = _parse_positive_int(
                 raw_interval,
                 default=schedule_cfg.get("interval_minutes", 60),
@@ -379,7 +380,7 @@ def scraper():
                 max_val=6,
             )
             saved = save_schedule_config({
-                "enabled": bool(request.form.get("enabled")),
+                "enabled": enabled,
                 "interval_minutes": interval_minutes,
                 "pages": pages,
                 "auto_repair": bool(request.form.get("auto_repair")),
@@ -392,10 +393,6 @@ def scraper():
                 "success",
             )
         elif action in ("quick", "crawl_links", "fetch_pending", "fetch_selected", "repair_incomplete", "retry_failed"):
-            if get_progress().get("is_running"):
-                flash("Scraper กำลังทำงานอยู่ กรุณารอให้งานปัจจุบันเสร็จหรือกดหยุดก่อน", "warning")
-                return redirect(url_for("admin.scraper"))
-
             if action == "quick":
                 pages = _parse_positive_int(
                     request.form.get("pages"),
@@ -403,51 +400,42 @@ def scraper():
                     min_val=1,
                     max_val=50,
                 )
-                threading.Thread(
-                    target=run_scrape,
-                    args=(app,),
-                    kwargs={"pages": pages, "concurrency": concurrency},
-                    daemon=True,
-                ).start()
-                flash(f"เริ่มซิงก์ล่าสุด {pages} หน้า ({concurrency} threads)", "info")
+                ok, msg = start_background_job("quick", pages=pages, concurrency=concurrency)
+                flash(
+                    msg or f"เริ่มซิงก์ล่าสุด {pages} หน้า ({concurrency} threads)",
+                    "info" if ok else "warning",
+                )
             elif action == "crawl_links":
                 max_pages = _parse_positive_int(
                     request.form.get("max_pages"), default=None, min_val=1, max_val=9999
                 )
-                threading.Thread(
-                    target=crawl_all_links,
-                    args=(app,),
-                    kwargs={"max_pages": max_pages},
-                    daemon=True,
-                ).start()
+                ok, msg = start_background_job("crawl", max_pages=max_pages)
                 flash(
-                    f"เริ่มเก็บรายการ URL ทั้งเว็บ (สูงสุด {max_pages or 'ไม่จำกัด'} หน้า)",
-                    "info",
+                    msg or f"เริ่มเก็บรายการ URL ทั้งเว็บ (สูงสุด {max_pages or 'ไม่จำกัด'} หน้า)",
+                    "info" if ok else "warning",
                 )
             elif action == "fetch_pending":
                 limit = _parse_positive_int(
                     request.form.get("limit"), default=None, min_val=1, max_val=100000
                 )
-                msg = f" {limit} รายการ" if limit else " ทั้งหมด"
-                threading.Thread(
-                    target=fetch_pending_links,
-                    args=(app,),
-                    kwargs={"limit": limit, "concurrency": concurrency},
-                    daemon=True,
-                ).start()
-                flash(f"เริ่มดึงเนื้อหาจากคิว{msg} ({concurrency} threads)", "info")
+                limit_label = f" {limit} รายการ" if limit else " ทั้งหมด"
+                ok, msg = start_background_job("fetch_pending", limit=limit, concurrency=concurrency)
+                flash(
+                    msg or f"เริ่มดึงเนื้อหาจากคิว{limit_label} ({concurrency} threads)",
+                    "info" if ok else "warning",
+                )
             elif action == "fetch_selected":
                 ids = _parse_positive_int_ids(request.form.getlist("ids"))
                 if not ids:
                     flash("ไม่ได้เลือกลิงก์", "warning")
                 else:
-                    threading.Thread(
-                        target=fetch_selected_links,
-                        args=(app, ids),
-                        kwargs={"concurrency": concurrency},
-                        daemon=True,
-                    ).start()
-                    flash(f"เริ่มดึงข้อมูลที่เลือก {len(ids)} รายการ ({concurrency} threads)", "info")
+                    ok, msg = start_background_job(
+                        "fetch_selected", link_ids=ids, concurrency=concurrency
+                    )
+                    flash(
+                        msg or f"เริ่มดึงข้อมูลที่เลือก {len(ids)} รายการ ({concurrency} threads)",
+                        "info" if ok else "warning",
+                    )
             elif action == "repair_incomplete":
                 limit = _parse_positive_int(
                     request.form.get("limit"),
@@ -455,24 +443,20 @@ def scraper():
                     min_val=1,
                     max_val=500,
                 )
-                threading.Thread(
-                    target=repair_incomplete_manga,
-                    args=(app,),
-                    kwargs={"limit": limit, "concurrency": concurrency},
-                    daemon=True,
-                ).start()
-                flash(f"เริ่มซ่อมเรื่องไม่สมบูรณ์สูงสุด {limit} เรื่อง ({concurrency} threads)", "info")
+                ok, msg = start_background_job("repair", limit=limit, concurrency=concurrency)
+                flash(
+                    msg or f"เริ่มซ่อมเรื่องไม่สมบูรณ์สูงสุด {limit} เรื่อง ({concurrency} threads)",
+                    "info" if ok else "warning",
+                )
             elif action == "retry_failed":
                 limit = _parse_positive_int(
                     request.form.get("limit"), default=50, min_val=1, max_val=500
                 )
-                threading.Thread(
-                    target=retry_failed_links,
-                    args=(app,),
-                    kwargs={"limit": limit, "concurrency": concurrency},
-                    daemon=True,
-                ).start()
-                flash(f"เริ่มดึงรายการที่ล้มเหลวใหม่สูงสุด {limit} รายการ ({concurrency} threads)", "info")
+                ok, msg = start_background_job("retry_failed", limit=limit, concurrency=concurrency)
+                flash(
+                    msg or f"เริ่มดึงรายการที่ล้มเหลวใหม่สูงสุด {limit} รายการ ({concurrency} threads)",
+                    "info" if ok else "warning",
+                )
         elif action == "reset_all":
             if request.form.get("confirm") == "DELETE":
                 try:
@@ -541,8 +525,15 @@ def scraper_progress():
     stats = {**counts, "manga_total": manga_total}
     incomplete_count = count_incomplete_manga()
     schedule_cfg = get_schedule_config(app)
+    progress = dict(get_progress() or {})
+    progress.setdefault("pid", None)
+    progress.setdefault("current_title", "")
+    progress.setdefault("recent_logs", [])
+    progress.setdefault("speed_per_min", 0)
+    progress.setdefault("eta_sec", None)
+    progress.setdefault("cancel_requested", False)
     resp = jsonify({
-        "progress": get_progress(),
+        "progress": progress,
         "counts": counts,
         "stats": stats,
         "incomplete_count": incomplete_count,
@@ -560,6 +551,18 @@ def scraper_progress():
 @admin_required
 def scraper_cancel():
     # Protected by global Flask-WTF CSRFProtect (accepts X-CSRFToken header for AJAX)
+    payload = request.get_json(silent=True) or {}
+    if payload.get("force"):
+        res = force_stop_job()
+        if isinstance(res, tuple):
+            ok, msg = bool(res[0]), (res[1] if len(res) > 1 else "")
+        else:
+            ok, msg = bool(res), ""
+        return jsonify({
+            "status": "force_stopped" if ok else "not_running",
+            "ok": ok,
+            "message": msg,
+        })
     request_cancel()
     return jsonify({"status": "canceling"})
 

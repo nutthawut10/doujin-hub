@@ -3,9 +3,9 @@
 {% block title %}Scraper{% endblock %}
 {% block admin_content %}
 
-<div class="d-flex align-items-center justify-content-between mb-1">
+<div class="d-flex align-items-center justify-content-between mb-2 flex-wrap gap-2">
   <div>
-    <h3 class="mb-0">🕷️ Scraper</h3>
+    <h3 class="h4 fw-bold mb-0">🕷️ Scraper</h3>
     <p class="text-muted small mb-0">miku-doujin.com · Auto-update ทุก {{ config.SCRAPER_INTERVAL_MINUTES }} นาที</p>
   </div>
   <div class="d-flex gap-2">
@@ -17,46 +17,32 @@
   </div>
 </div>
 
-{# Flash messages #}
-{% with messages = get_flashed_messages(with_categories=true) %}
-  {% if messages %}
-    {% for cat, msg in messages %}
-      <div class="alert alert-{{ 'success' if cat=='success' else 'info' if cat=='info' else 'warning' if cat=='warning' else 'danger' }} alert-dismissible fade show py-2 mt-2" role="alert">
-        {{ msg }}
-        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-      </div>
-    {% endfor %}
-  {% endif %}
-{% endwith %}
-
 <!-- ═══════════════════════════ PROGRESS BAR ═══════════════════════════ -->
 <div id="progressWrapper" class="mt-3" style="display:none">
-  <div class="card border-0" style="background:linear-gradient(135deg,#0d1117 0%,#161b22 100%);border-left:3px solid #58a6ff !important;border-left-style:solid !important">
-    <div class="card-body py-3">
-      <div class="d-flex align-items-center justify-content-between mb-2">
-        <div class="d-flex align-items-center gap-2">
-          <div class="spinner-border spinner-border-sm text-info" style="width:14px;height:14px;border-width:2px"></div>
-          <span class="fw-semibold text-info" id="progTask">กำลังทำงาน...</span>
-        </div>
-        <div class="d-flex align-items-center gap-3">
-          <span class="small text-light" id="progCount">0 / 0</span>
-          <span class="badge bg-info text-dark fw-bold px-2" id="progPct">0%</span>
-          <button class="btn btn-sm btn-outline-danger px-2 py-1" id="btnStop" onclick="doCancel()" title="หยุดการทำงาน">
-            <i class="bi bi-stop-circle me-1"></i>Stop
-          </button>
-        </div>
+  <div class="meta-block" style="border-left:4px solid var(--blue)">
+    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+      <div class="d-flex align-items-center gap-2">
+        <div class="spinner-border spinner-border-sm text-info" style="width:14px;height:14px;border-width:2px"></div>
+        <span class="fw-semibold text-info" id="progTask">กำลังทำงาน...</span>
       </div>
-      <div class="progress mb-2" style="height:8px;background:#0d1117;border-radius:4px">
-        <div id="progBar" class="progress-bar progress-bar-striped progress-bar-animated"
-             style="width:0%;background:linear-gradient(90deg,#58a6ff,#79c0ff);transition:width .4s ease;border-radius:4px"></div>
+      <div class="d-flex align-items-center gap-2">
+        <span class="small" id="progCount">0 / 0</span>
+        <span class="badge bg-info text-dark fw-bold rounded-pill px-2" id="progPct">0%</span>
+        <button class="btn btn-sm btn-outline-danger rounded-pill px-3 py-1" id="btnStop" type="button" onclick="doCancel()" title="หยุดการทำงาน">
+          <i class="bi bi-stop-circle me-1"></i>Stop
+        </button>
       </div>
-      <p class="mb-0 small text-muted" id="progMsg">รอ...</p>
     </div>
+    <div class="progress mb-2" style="height:8px;background:rgba(128,128,128,.2);border-radius:99px">
+      <div id="progBar" class="progress-bar progress-bar-striped progress-bar-animated"
+           style="width:0%;background:linear-gradient(90deg,var(--pink),var(--blue));transition:width .4s ease;border-radius:99px"></div>
+    </div>
+    <p class="mb-0 small text-muted" id="progMsg">รอ...</p>
   </div>
 </div>
 
 <!-- ═══════════════════════════ QUEUE STATS ═══════════════════════════ -->
-<div class="row g-2 my-3">
+<div class="row g-3 my-3">
   <div class="col-6 col-md-3">
     <div class="stat-card">
       <div class="stat-label">ลิงก์ทั้งหมด</div>
@@ -88,117 +74,127 @@
 </div>
 
 <!-- ═══════════════════════════ CONTROL TABS ═══════════════════════════ -->
-<ul class="nav nav-tabs mb-3" id="scTab" role="tablist">
-  <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-quick">⚡ Quick Scrape</button></li>
-  <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-crawl">🌐 ดึงลิงก์ทั้งเว็บ</button></li>
-  <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-queue">📋 เลือกดึงข้อมูล</button></li>
-  <li class="nav-item"><button class="nav-link text-danger" data-bs-toggle="tab" data-bs-target="#tab-danger">⚠️ Danger</button></li>
+<ul class="nav nav-pills-glass mb-3" id="scTab" role="tablist">
+  <li class="nav-item"><button class="nav-link active" type="button" data-bs-toggle="tab" data-bs-target="#tab-quick">⚡ Quick Scrape</button></li>
+  <li class="nav-item"><button class="nav-link" type="button" data-bs-toggle="tab" data-bs-target="#tab-crawl">🌐 ดึงลิงก์ทั้งเว็บ</button></li>
+  <li class="nav-item"><button class="nav-link" type="button" data-bs-toggle="tab" data-bs-target="#tab-queue">📋 เลือกดึงข้อมูล</button></li>
+  <li class="nav-item"><button class="nav-link text-danger" type="button" data-bs-toggle="tab" data-bs-target="#tab-danger">⚠️ Danger</button></li>
 </ul>
 
 <div class="tab-content">
 
   <!-- Quick Scrape -->
   <div class="tab-pane fade show active" id="tab-quick">
-    <form method="post" id="formQuick" class="row g-2 align-items-end">
-      <input type="hidden" name="action" value="quick">
-      <div class="col-auto">
-        <label class="form-label small text-muted">จำนวนหน้า listing ล่าสุด</label>
-        <input class="form-control form-control-sm" type="number" name="pages" value="2" min="1" max="50">
-      </div>
-      <div class="col-auto">
-        <button class="btn btn-pink btn-sm action-btn" type="submit" id="btnQuick">
-          <i class="bi bi-lightning me-1"></i>ดึงล่าสุด (full)
-        </button>
-      </div>
-      <div class="col-12 text-muted small">ดึง listing N หน้าล่าสุด + รายละเอียด + รูปทั้งหมด ใน flow เดียว</div>
-    </form>
+    <div class="meta-block">
+      <form method="post" id="formQuick" class="row g-2 align-items-end">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="quick">
+        <div class="col-auto">
+          <label class="form-label small text-muted">จำนวนหน้า listing ล่าสุด</label>
+          <input class="form-control form-control-sm" type="number" name="pages" value="2" min="1" max="50">
+        </div>
+        <div class="col-auto">
+          <button class="btn btn-pink btn-sm rounded-pill px-3 action-btn" type="submit" id="btnQuick">
+            <i class="bi bi-lightning me-1"></i>ดึงล่าสุด (full)
+          </button>
+        </div>
+        <div class="col-12 text-muted small">ดึง listing N หน้าล่าสุด + รายละเอียด + รูปทั้งหมด ใน flow เดียว</div>
+      </form>
+    </div>
   </div>
 
   <!-- Crawl all links -->
   <div class="tab-pane fade" id="tab-crawl">
-    <form method="post" id="formCrawl" class="row g-2 align-items-end">
-      <input type="hidden" name="action" value="crawl_links">
-      <div class="col-md-3">
-        <label class="form-label small text-muted">Max pages (เว้นว่าง = ไม่จำกัด)</label>
-        <input class="form-control form-control-sm" type="number" name="max_pages" min="1" placeholder="ไม่จำกัด">
-      </div>
-      <div class="col-md-4 form-check form-switch ps-5 mt-4">
-        <input class="form-check-input" type="checkbox" name="stop_when_no_new" id="stp" checked>
-        <label class="form-check-label small" for="stp">หยุดเมื่อเจอแต่ลิงก์ที่มีอยู่แล้ว</label>
-      </div>
-      <div class="col-auto">
-        <button class="btn btn-pink btn-sm action-btn" type="submit" id="btnCrawl">
-          <i class="bi bi-cloud-download me-1"></i>ดึงลิงก์ทั้งเว็บ
-        </button>
-      </div>
-      <div class="col-12 small text-muted">เก็บแค่ slug + url + title ลง <code>source_links</code> ยังไม่โหลดรูป — เร็วมาก เหมาะใช้ครั้งแรก</div>
-    </form>
+    <div class="meta-block">
+      <form method="post" id="formCrawl" class="row g-2 align-items-end">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="crawl_links">
+        <div class="col-md-3">
+          <label class="form-label small text-muted">Max pages (เว้นว่าง = ไม่จำกัด)</label>
+          <input class="form-control form-control-sm" type="number" name="max_pages" min="1" placeholder="ไม่จำกัด">
+        </div>
+        <div class="col-md-4 form-check form-switch ps-5 mt-3">
+          <input class="form-check-input" type="checkbox" name="stop_when_no_new" id="stp" checked>
+          <label class="form-check-label small" for="stp">หยุดเมื่อเจอแต่ลิงก์ที่มีอยู่แล้ว</label>
+        </div>
+        <div class="col-auto">
+          <button class="btn btn-pink btn-sm rounded-pill px-3 action-btn" type="submit" id="btnCrawl">
+            <i class="bi bi-cloud-download me-1"></i>ดึงลิงก์ทั้งเว็บ
+          </button>
+        </div>
+        <div class="col-12 small text-muted">เก็บแค่ slug + url + title ลง <code>source_links</code> ยังไม่โหลดรูป — เร็วมาก เหมาะใช้ครั้งแรก</div>
+      </form>
+    </div>
   </div>
 
   <!-- Queue / fetch -->
   <div class="tab-pane fade" id="tab-queue">
     <div class="d-flex justify-content-between align-items-center mb-3 gap-2 flex-wrap">
-      <div class="btn-group btn-group-sm">
+      <div class="segmented-control">
         {% for s in ['pending','fetched','failed','all'] %}
-          <a class="btn {{ 'btn-pink' if status_filter==s else 'btn-outline-light' }}"
+          <a class="sort-pill {% if status_filter==s %}active{% endif %}"
              href="{{ url_for('admin.scraper', status=s) }}">{{ s }}
-            {% if s=='pending' %}<span class="badge bg-warning text-dark ms-1">{{ counts.pending }}</span>
-            {% elif s=='failed' %}<span class="badge bg-danger ms-1">{{ counts.failed }}</span>{% endif %}
+            {% if s=='pending' %}<span class="badge bg-warning text-dark rounded-pill ms-1">{{ counts.pending }}</span>
+            {% elif s=='failed' %}<span class="badge bg-danger rounded-pill ms-1">{{ counts.failed }}</span>{% endif %}
           </a>
         {% endfor %}
       </div>
-      <form class="d-flex gap-2 align-items-center" method="post" id="formPending">
+      <form class="d-flex gap-2 align-items-center flex-wrap" method="post" id="formPending">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="action" value="fetch_pending">
         <label class="small text-muted mb-0">จำนวน (เว้นว่าง = ทั้งหมด):</label>
         <input class="form-control form-control-sm" style="width:110px" type="number" name="limit" value="50" min="1" placeholder="ทั้งหมด">
-        <button class="btn btn-sm btn-pink action-btn" type="submit" id="btnPending">
+        <button class="btn btn-sm btn-pink rounded-pill px-3 action-btn" type="submit" id="btnPending">
           <i class="bi bi-play me-1"></i>เริ่มดึง
         </button>
       </form>
     </div>
 
     <form method="post" id="batchForm">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="action" value="fetch_selected">
       <div class="d-flex justify-content-between mb-2 align-items-center">
-        <button type="submit" class="btn btn-sm btn-outline-info action-btn" id="btnSelected">
+        <button type="submit" class="btn btn-sm btn-outline-info rounded-pill px-3 action-btn" id="btnSelected">
           <i class="bi bi-cloud-download me-1"></i>ดึงข้อมูลที่เลือก
         </button>
         <span class="text-muted small">{{ links_pg.total }} รายการ</span>
       </div>
-      <div class="table-responsive">
-        <table class="table table-dark table-sm align-middle mb-1" style="font-size:.85rem">
-          <thead>
+      <div class="table-glass-wrap">
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-0" style="font-size:.85rem">
+            <thead>
+              <tr>
+                <th style="width:30px"><input type="checkbox" id="checkAll" class="form-check-input"></th>
+                <th>#</th><th>Slug / Title</th><th>Status</th><th>พบเมื่อ</th><th>ดึงเมื่อ</th><th></th>
+              </tr>
+            </thead>
+            <tbody>
+            {% for l in links_pg.items %}
             <tr>
-              <th style="width:30px"><input type="checkbox" id="checkAll" class="form-check-input"></th>
-              <th>#</th><th>Slug / Title</th><th>Status</th><th>พบเมื่อ</th><th>ดึงเมื่อ</th><th></th>
+              <td><input type="checkbox" name="ids" value="{{ l.id }}" class="form-check-input row-check"></td>
+              <td class="text-muted">{{ l.id }}</td>
+              <td>
+                <a class="link-light text-decoration-none fw-semibold" href="{{ l.url }}" target="_blank" rel="noopener">{{ l.title or l.slug }}</a>
+                <div class="small text-muted">{{ l.slug }}</div>
+              </td>
+              <td>
+                {% if l.status=='fetched' %}<span class="badge rounded-pill bg-success">fetched</span>
+                {% elif l.status=='pending' %}<span class="badge rounded-pill bg-warning text-dark">pending</span>
+                {% elif l.status=='failed' %}<span class="badge rounded-pill bg-danger" title="{{ l.error or '' }}">failed</span>
+                {% else %}<span class="badge rounded-pill bg-secondary">{{ l.status }}</span>{% endif %}
+              </td>
+              <td class="small text-muted">{{ l.discovered_at.strftime('%m-%d %H:%M') if l.discovered_at }}</td>
+              <td class="small text-muted">{{ l.fetched_at.strftime('%m-%d %H:%M') if l.fetched_at }}</td>
+              <td>
+                {% if l.manga_id %}<a class="btn btn-sm btn-glass py-0 px-2" href="{{ url_for('admin.manga_edit', mid=l.manga_id) }}"><i class="bi bi-pencil"></i></a>{% endif %}
+              </td>
             </tr>
-          </thead>
-          <tbody>
-          {% for l in links_pg.items %}
-          <tr>
-            <td><input type="checkbox" name="ids" value="{{ l.id }}" class="form-check-input row-check"></td>
-            <td class="text-muted">{{ l.id }}</td>
-            <td>
-              <a class="link-light text-decoration-none" href="{{ l.url }}" target="_blank" rel="noopener">{{ l.title or l.slug }}</a>
-              <div class="small text-muted">{{ l.slug }}</div>
-            </td>
-            <td>
-              {% if l.status=='fetched' %}<span class="badge bg-success">fetched</span>
-              {% elif l.status=='pending' %}<span class="badge bg-warning text-dark">pending</span>
-              {% elif l.status=='failed' %}<span class="badge bg-danger" title="{{ l.error or '' }}">failed</span>
-              {% else %}<span class="badge bg-secondary">{{ l.status }}</span>{% endif %}
-            </td>
-            <td class="small text-muted">{{ l.discovered_at.strftime('%m-%d %H:%M') if l.discovered_at }}</td>
-            <td class="small text-muted">{{ l.fetched_at.strftime('%m-%d %H:%M') if l.fetched_at }}</td>
-            <td>
-              {% if l.manga_id %}<a class="btn btn-sm btn-outline-light py-0" href="{{ url_for('admin.manga_edit', mid=l.manga_id) }}"><i class="bi bi-pencil"></i></a>{% endif %}
-            </td>
-          </tr>
-          {% else %}
-          <tr><td colspan="7" class="text-center text-muted py-4">ไม่มีลิงก์ในหมวดนี้</td></tr>
-          {% endfor %}
-          </tbody>
-        </table>
+            {% else %}
+            <tr><td colspan="7" class="text-center text-muted py-4">ไม่มีลิงก์ในหมวดนี้</td></tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
       </div>
     </form>
     {{ pager(links_pg, 'admin.scraper', {'status': status_filter}) }}
@@ -209,19 +205,21 @@
     <div class="row g-3">
       <div class="col-md-6">
         <div class="alert alert-warning h-100 mb-0">
-          <h6 class="alert-heading"><i class="bi bi-tools me-1"></i>ล้างงานที่ค้าง (Stuck Jobs)</h6>
-          <p class="mb-2 small">ถ้าประวัติแสดงว่ารันอยู่แต่ Progress Bar ไม่ขึ้น ให้กดปุ่มนี้เพื่อเปลี่ยนสถานะงานที่ค้างเป็น <code>failed</code></p>
+          <h6 class="alert-heading fw-bold"><i class="bi bi-tools me-1"></i>ล้างงานที่ค้าง (Stuck Jobs)</h6>
+          <p class="mb-3 small">ถ้าประวัติแสดงว่ารันอยู่แต่ Progress Bar ไม่ขึ้น ให้กดปุ่มนี้เพื่อเปลี่ยนสถานะงานที่ค้างเป็น <code>failed</code></p>
           <form method="post">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="action" value="cleanup_stuck">
-            <button class="btn btn-warning btn-sm action-btn"><i class="bi bi-eraser me-1"></i>ล้างงานค้าง</button>
+            <button class="btn btn-warning btn-sm rounded-pill px-3 action-btn"><i class="bi bi-eraser me-1"></i>ล้างงานค้าง</button>
           </form>
         </div>
       </div>
       <div class="col-md-6">
         <div class="alert alert-danger h-100 mb-0">
-          <h6 class="alert-heading"><i class="bi bi-exclamation-triangle me-1"></i>ล้างข้อมูลทั้งหมด</h6>
-          <p class="mb-2 small">ลบข้อมูลตาราง manga, pages, tags, series, source_links, scrape_logs ทั้งหมด <strong>(ยกเว้น users)</strong></p>
+          <h6 class="alert-heading fw-bold"><i class="bi bi-exclamation-triangle me-1"></i>ล้างข้อมูลทั้งหมด</h6>
+          <p class="mb-3 small">ลบข้อมูลตาราง manga, pages, tags, series, source_links, scrape_logs ทั้งหมด <strong>(ยกเว้น users)</strong></p>
           <form method="post" onsubmit="return confirmReset(this)">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="action" value="reset_all">
             <div class="row g-2 align-items-end">
               <div class="col-auto">
@@ -229,12 +227,12 @@
                        placeholder='พิมพ์ "DELETE"' autocomplete="off" required>
               </div>
               <div class="col-auto">
-                <button class="btn btn-danger btn-sm action-btn">
+                <button class="btn btn-danger btn-sm rounded-pill px-3 action-btn">
                   <i class="bi bi-trash3 me-1"></i>ล้างทั้งหมด
                 </button>
               </div>
             </div>
-            <div class="small text-muted mt-1">ต้องพิมพ์ <code>DELETE</code> (ตัวใหญ่) และกด OK ยืนยันอีกครั้ง</div>
+            <div class="small mt-2 opacity-75">ต้องพิมพ์ <code>DELETE</code> (ตัวใหญ่) และกด OK ยืนยันอีกครั้ง</div>
           </form>
         </div>
       </div>
@@ -244,34 +242,36 @@
 </div><!-- /tab-content -->
 
 <!-- ═══════════════════════════ SCRAPE LOG ═══════════════════════════ -->
-<h6 class="mt-4 mb-2 text-muted">📋 ประวัติการ Scrape</h6>
-<div class="table-responsive">
-  <table class="table table-dark table-sm" style="font-size:.82rem" id="logTable">
-    <thead>
+<h6 class="section-title mt-4 mb-3">📋 ประวัติการ Scrape</h6>
+<div class="table-glass-wrap">
+  <div class="table-responsive">
+    <table class="table table-sm" style="font-size:.82rem" id="logTable">
+      <thead>
+        <tr>
+          <th>เริ่ม</th><th>เสร็จ</th><th>สถานะ</th><th>เพิ่ม</th><th>Failed/Updated</th><th>ข้อความ</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for l in logs %}
       <tr>
-        <th>เริ่ม</th><th>เสร็จ</th><th>สถานะ</th><th>เพิ่ม</th><th>Failed/Updated</th><th>ข้อความ</th>
+        <td class="text-nowrap">{{ l.started_at.strftime('%Y-%m-%d %H:%M:%S') }}</td>
+        <td class="text-nowrap">{{ l.finished_at.strftime('%H:%M:%S') if l.finished_at else '—' }}</td>
+        <td>
+          {% if l.status=='success' %}<span class="badge rounded-pill bg-success">success</span>
+          {% elif l.status=='running' %}<span class="badge rounded-pill bg-warning text-dark">running</span>
+          {% elif l.status=='skipped' %}<span class="badge rounded-pill bg-secondary">skipped</span>
+          {% else %}<span class="badge rounded-pill bg-danger">failed</span>{% endif %}
+        </td>
+        <td>{{ l.items_added or 0 }}</td>
+        <td>{{ l.items_updated or 0 }}</td>
+        <td class="small text-muted" style="max-width:280px;word-break:break-word">{{ l.message or '' }}</td>
       </tr>
-    </thead>
-    <tbody>
-    {% for l in logs %}
-    <tr>
-      <td>{{ l.started_at.strftime('%Y-%m-%d %H:%M:%S') }}</td>
-      <td>{{ l.finished_at.strftime('%H:%M:%S') if l.finished_at else '—' }}</td>
-      <td>
-        {% if l.status=='success' %}<span class="badge bg-success">success</span>
-        {% elif l.status=='running' %}<span class="badge bg-warning text-dark">running</span>
-        {% elif l.status=='skipped' %}<span class="badge bg-secondary">skipped</span>
-        {% else %}<span class="badge bg-danger">failed</span>{% endif %}
-      </td>
-      <td>{{ l.items_added or 0 }}</td>
-      <td>{{ l.items_updated or 0 }}</td>
-      <td class="small text-muted" style="max-width:280px;word-break:break-word">{{ l.message or '' }}</td>
-    </tr>
-    {% else %}
-    <tr><td colspan="6" class="text-center text-muted py-3">ยังไม่มีประวัติ</td></tr>
-    {% endfor %}
-    </tbody>
-  </table>
+      {% else %}
+      <tr><td colspan="6" class="text-center text-muted py-3">ยังไม่มีประวัติ</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
 </div>
 
 {% endblock %}
@@ -280,9 +280,9 @@
 <script>
 /* ── State ─────────────────────────────────────────────────── */
 let pollTimer       = null;
-let wasRunning      = false;    // detect transition running→idle
+let wasRunning      = false;
 let pollFails       = 0;
-const POLL_MS       = 1500;     // normal poll interval
+const POLL_MS       = 1500;
 const PROGRESS_URL  = "{{ url_for('admin.scraper_progress') }}";
 const CANCEL_URL    = "{{ url_for('admin.scraper_cancel') }}";
 
@@ -305,7 +305,7 @@ function setLive(running) {
   const spin  = $('liveSpinner');
   const badge = $('liveIndicator');
   if (running) {
-    icon.style.color  = '#3fb950';
+    icon.style.color  = '#30d158';
     icon.className    = 'bi bi-circle-fill';
     label.textContent = 'Running';
     spin.classList.remove('d-none');
@@ -337,9 +337,7 @@ function updateProgress(p) {
     return;
   }
 
-  // Show progress panel
   wrapper.style.display = 'block';
-
   $('progTask').textContent = p.task || 'กำลังทำงาน...';
   $('progMsg').textContent  = p.message || '...';
 
@@ -349,7 +347,6 @@ function updateProgress(p) {
     pct  = Math.min(100, Math.round((p.current / p.total) * 100));
     stat = `${p.current} / ${p.total}  (${pct}%)`;
   } else if (p.current > 0) {
-    // indeterminate — pulse bar at 100%
     pct  = 100;
     stat = `${p.current} items…`;
   }
@@ -361,7 +358,6 @@ function updateProgress(p) {
 
 /* ── Main poll function ─────────────────────────────────────── */
 function poll() {
-  // prevent cache at every layer
   const url = PROGRESS_URL + '?_=' + Date.now();
   fetch(url, {
     credentials: 'same-origin',
@@ -381,7 +377,6 @@ function poll() {
     updateCounts(data.counts);
     setActionButtons(running);
 
-    // When task just finished → refresh page to reload logs
     if (wasRunning && !running) {
       clearInterval(pollTimer);
       setTimeout(() => location.reload(), 1200);
@@ -392,7 +387,6 @@ function poll() {
   .catch(err => {
     pollFails++;
     console.warn('Poll error #' + pollFails, err);
-    // After 5 consecutive failures, slow poll to 10 s
     if (pollFails >= 5) {
       clearInterval(pollTimer);
       pollTimer = setInterval(poll, 10000);
@@ -408,7 +402,9 @@ function doCancel() {
   fetch(CANCEL_URL, {
     method: 'POST',
     credentials: 'same-origin',
-    headers: { 'X-CSRFToken': '' }   // no CSRF on this route
+    headers: {
+      'X-CSRFToken': document.querySelector('meta[name="csrf-token"]')?.content || ''
+    }
   })
   .then(r => r.json())
   .then(() => {
@@ -423,7 +419,6 @@ $('checkAll')?.addEventListener('change', e => {
 });
 
 /* ── Boot ───────────────────────────────────────────────────── */
-// Poll immediately on load, then every POLL_MS
 poll();
 pollTimer = setInterval(poll, POLL_MS);
 </script>

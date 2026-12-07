@@ -3,15 +3,23 @@ import threading
 from functools import wraps
 from urllib.parse import urlparse
 
-import requests
 from flask import (Blueprint, render_template, request, redirect, url_for,
                    flash, current_app, abort, jsonify)
 from flask_login import login_required, current_user
 from sqlalchemy import desc, func
 
 from ..extensions import db
-from ..models import Manga, Page, Tag, Series, User, ScrapeLog, ViewLog, SourceLink
-from ..scraper.miku import run_scrape, crawl_all_links, fetch_links, reset_all_data, get_progress, cancel_scrape, cleanup_stuck_jobs
+from ..models import Manga, Page, Tag, Series, User, ScrapeLog, SourceLink
+from ..scraper.miku import (
+    run_scrape,
+    crawl_all_links,
+    fetch_links,
+    get_progress,
+    set_progress,
+    cancel_scrape,
+    cleanup_stuck_jobs,
+    create_http_session,
+)
 
 bp = Blueprint("admin", __name__)
 
@@ -26,15 +34,37 @@ def admin_required(f):
     return wrapper
 
 
+def _get_source_link_counts():
+    """Fetch SourceLink status counts in a single GROUP BY query."""
+    rows = (
+        db.session.query(SourceLink.status, func.count(SourceLink.id))
+        .group_by(SourceLink.status)
+        .all()
+    )
+    by_status = {status: cnt for status, cnt in rows}
+    return {
+        "pending": by_status.get("pending", 0),
+        "fetched": by_status.get("fetched", 0),
+        "failed": by_status.get("failed", 0),
+        "total": sum(by_status.values()),
+    }
+
+
 @bp.route("/")
 @admin_required
 def dashboard():
+    manga_count, views_total = (
+        db.session.query(
+            func.count(Manga.id),
+            func.coalesce(func.sum(Manga.views), 0),
+        ).one()
+    )
     stats = {
-        "manga": Manga.query.count(),
-        "pages": Page.query.count(),
-        "genres": Tag.query.filter_by(type="genre").count(),
-        "series": Series.query.count(),
-        "views_total": db.session.query(func.coalesce(func.sum(Manga.views), 0)).scalar(),
+        "manga": manga_count,
+        "pages": db.session.query(func.count(Page.id)).scalar() or 0,
+        "genres": db.session.query(func.count(Tag.id)).filter(Tag.type == "genre").scalar() or 0,
+        "series": db.session.query(func.count(Series.id)).scalar() or 0,
+        "views_total": views_total,
     }
     recent = Manga.query.order_by(desc(Manga.created_at)).limit(8).all()
     last_scrapes = ScrapeLog.query.order_by(desc(ScrapeLog.started_at)).limit(5).all()
@@ -45,7 +75,7 @@ def dashboard():
 @admin_required
 def manga_list():
     page = request.args.get("page", 1, type=int)
-    q    = (request.args.get("q") or "").strip()
+    q = (request.args.get("q") or "").strip()
     sort = request.args.get("sort", "newest_db")  # newest_db | oldest_db | newest_site | oldest_site | views | pages
 
     query = Manga.query
@@ -70,7 +100,7 @@ def manga_list():
 def manga_edit(mid):
     m = Manga.query.get_or_404(mid)
     if request.method == "POST":
-        m.title = request.form.get("title", m.title).strip()
+        m.title = request.form.get("title", m.title).strip() or m.title
         m.description = request.form.get("description", "")
         m.artist = request.form.get("artist", "")
         m.parody = request.form.get("parody", "")
@@ -94,31 +124,41 @@ def manga_delete(mid):
 @bp.route("/manga/<int:mid>/cache", methods=["POST"])
 @admin_required
 def manga_cache(mid):
-    """Download all images locally."""
+    """Download all images locally using a pooled retry-enabled HTTP session."""
     m = Manga.query.get_or_404(mid)
     folder = os.path.join(current_app.config["UPLOAD_FOLDER"], m.slug)
     os.makedirs(folder, exist_ok=True)
-    headers = {"User-Agent": current_app.config["SCRAPER_USER_AGENT"], "Referer": m.source_url}
+    pages = m.pages.all()
+    total_pages = len(pages)
     ok = 0
-    for p in m.pages.all():
-        try:
-            ext = os.path.splitext(urlparse(p.image_url).path)[1] or ".jpg"
-            fname = f"{p.page_number:04d}{ext}"
-            fpath = os.path.join(folder, fname)
-            if not os.path.exists(fpath):
-                r = requests.get(p.image_url, headers=headers, timeout=30)
-                if r.status_code == 200:
-                    with open(fpath, "wb") as f:
-                        f.write(r.content)
-                else:
-                    continue
-            p.local_path = f"uploads/{m.slug}/{fname}"
-            ok += 1
-        except Exception as e:
-            current_app.logger.warning("cache fail: %s", e)
-    m.is_cached = ok > 0 and ok == m.pages.count()
+
+    session = create_http_session(
+        user_agent=current_app.config["SCRAPER_USER_AGENT"],
+        referer=m.source_url,
+    )
+    try:
+        for p in pages:
+            try:
+                ext = os.path.splitext(urlparse(p.image_url).path)[1] or ".jpg"
+                fname = f"{p.page_number:04d}{ext}"
+                fpath = os.path.join(folder, fname)
+                if not os.path.exists(fpath):
+                    r = session.get(p.image_url, timeout=(10, 30))
+                    if r.status_code == 200:
+                        with open(fpath, "wb") as f:
+                            f.write(r.content)
+                    else:
+                        continue
+                p.local_path = f"uploads/{m.slug}/{fname}"
+                ok += 1
+            except Exception as e:
+                current_app.logger.warning("cache fail: %s", e)
+    finally:
+        session.close()
+
+    m.is_cached = ok > 0 and ok == total_pages
     db.session.commit()
-    flash(f"แคชรูปแล้ว {ok}/{m.pages.count()}", "success")
+    flash(f"แคชรูปแล้ว {ok}/{total_pages}", "success")
     return redirect(url_for("admin.manga_edit", mid=mid))
 
 
@@ -130,42 +170,56 @@ def scraper():
     if request.method == "POST":
         action = request.form.get("action")
         if action == "quick":
-            pages = max(1, min(10, int(request.form.get("pages", 2))))
-            threading.Thread(target=run_scrape, args=(app,),
-                             kwargs={"max_pages": pages}, daemon=True).start()
+            try:
+                pages = max(1, min(50, int(request.form.get("pages", 2))))
+            except (TypeError, ValueError):
+                pages = 2
+            threading.Thread(
+                target=run_scrape,
+                args=(app,),
+                kwargs={"max_pages": pages},
+                daemon=True,
+            ).start()
             flash(f"เริ่มดึงข้อมูลล่าสุด {pages} หน้า (เบื้องหลัง)", "info")
         elif action == "crawl_links":
             mp = request.form.get("max_pages", "").strip()
             max_pages = int(mp) if mp.isdigit() and int(mp) > 0 else None
             stop_when = bool(request.form.get("stop_when_no_new"))
-            threading.Thread(target=crawl_all_links, args=(app,),
-                             kwargs={"max_pages": max_pages,
-                                     "stop_when_no_new": stop_when},
-                             daemon=True).start()
+            threading.Thread(
+                target=crawl_all_links,
+                args=(app,),
+                kwargs={"max_pages": max_pages, "stop_when_no_new": stop_when},
+                daemon=True,
+            ).start()
             flash(f"เริ่มดึงลิงก์ทั้งเว็บ (max_pages={max_pages or 'unlimited'}, stop_when_no_new={stop_when})", "info")
         elif action == "fetch_pending":
             limit_str = request.form.get("limit", "").strip()
             limit = int(limit_str) if limit_str and limit_str.isdigit() and int(limit_str) > 0 else None
             msg = f" {limit} รายการ" if limit else " ทั้งหมด"
-            threading.Thread(target=fetch_links, args=(app,),
-                             kwargs={"link_ids": None, "limit": limit},
-                             daemon=True).start()
+            threading.Thread(
+                target=fetch_links,
+                args=(app,),
+                kwargs={"link_ids": None, "limit": limit},
+                daemon=True,
+            ).start()
             flash(f"เริ่มดึงข้อมูลจากลิงก์ค้าง{msg}", "info")
         elif action == "fetch_selected":
             ids = [int(x) for x in request.form.getlist("ids") if x.isdigit()]
             if not ids:
                 flash("ไม่ได้เลือกลิงก์", "warning")
             else:
-                threading.Thread(target=fetch_links, args=(app,),
-                                 kwargs={"link_ids": ids, "limit": None},
-                                 daemon=True).start()
+                threading.Thread(
+                    target=fetch_links,
+                    args=(app,),
+                    kwargs={"link_ids": ids, "limit": None},
+                    daemon=True,
+                ).start()
                 flash(f"เริ่มดึงข้อมูลที่เลือก {len(ids)} รายการ", "info")
         elif action == "reset_all":
             if request.form.get("confirm") == "DELETE":
-                # Inline truncation — uses current request's db.session directly
-                # (avoids double app_context bug from calling reset_all_data(app))
                 from sqlalchemy import text as _text
                 try:
+                    set_progress(is_running=False)
                     db.session.execute(_text("SET FOREIGN_KEY_CHECKS=0"))
                     for _t in ["view_logs", "manga_tags", "pages", "manga",
                                "source_links", "tags", "series", "scrape_logs"]:
@@ -183,38 +237,32 @@ def scraper():
             flash(f"เคลียร์งานที่ค้างสถานะ 'running' เรียบร้อย ({fixed} รายการ)", "success")
         return redirect(url_for("admin.scraper"))
 
-    # Stats for queue
-    counts = {
-        "pending": SourceLink.query.filter_by(status="pending").count(),
-        "fetched": SourceLink.query.filter_by(status="fetched").count(),
-        "failed": SourceLink.query.filter_by(status="failed").count(),
-        "total": SourceLink.query.count(),
-    }
+    counts = _get_source_link_counts()
     status_filter = request.args.get("status", "pending")
     page = request.args.get("page", 1, type=int)
     q = SourceLink.query
     if status_filter in ("pending", "fetched", "failed"):
         q = q.filter_by(status=status_filter)
     links_pg = q.order_by(SourceLink.discovered_at.desc()).paginate(
-        page=page, per_page=50, error_out=False)
+        page=page, per_page=50, error_out=False
+    )
     logs = ScrapeLog.query.order_by(desc(ScrapeLog.started_at)).limit(15).all()
-    return render_template("admin/scraper.html",
-                           logs=logs, counts=counts,
-                           links_pg=links_pg, status_filter=status_filter)
+    return render_template(
+        "admin/scraper.html",
+        logs=logs,
+        counts=counts,
+        links_pg=links_pg,
+        status_filter=status_filter,
+    )
 
 
 @bp.route("/scraper/progress")
 @admin_required
 def scraper_progress():
-    counts = {
-        "pending": SourceLink.query.filter_by(status="pending").count(),
-        "fetched": SourceLink.query.filter_by(status="fetched").count(),
-        "failed": SourceLink.query.filter_by(status="failed").count(),
-        "total": SourceLink.query.count(),
-    }
+    counts = _get_source_link_counts()
     resp = jsonify({
-        "progress": get_progress(),   # thread-safe snapshot
-        "counts": counts
+        "progress": get_progress(),
+        "counts": counts,
     })
     # Prevent any proxy / browser caching of real-time progress data
     resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate, max-age=0"
@@ -226,6 +274,7 @@ def scraper_progress():
 @bp.route("/scraper/cancel", methods=["POST"])
 @admin_required
 def scraper_cancel():
+    # Protected by global Flask-WTF CSRFProtect (accepts X-CSRFToken header for AJAX)
     cancel_scrape()
     return jsonify({"status": "canceling"})
 

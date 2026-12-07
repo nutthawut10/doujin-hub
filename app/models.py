@@ -44,7 +44,7 @@ class Tag(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(128), nullable=False)
     slug = db.Column(db.String(160), nullable=False)
-    type = db.Column(db.String(20), default="genre")  # genre / artist / parody / character / language
+    type = db.Column(db.String(20), default="genre", index=True)  # genre / artist / parody / character / language
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
     __table_args__ = (db.UniqueConstraint("type", "slug", name="uq_tag_type_slug"),)
@@ -62,14 +62,19 @@ class Manga(db.Model):
     description = db.Column(db.Text)
     artist = db.Column(db.String(255), index=True)
     parody = db.Column(db.String(255), index=True)
-    series_id = db.Column(db.Integer, db.ForeignKey("series.id", ondelete="SET NULL"))
+    series_id = db.Column(db.Integer, db.ForeignKey("series.id", ondelete="SET NULL"), index=True)
     page_count = db.Column(db.Integer, default=0)
-    views = db.Column(db.Integer, default=0)
+    views = db.Column(db.Integer, default=0, index=True)
     is_cached = db.Column(db.Boolean, default=False)
-    is_published = db.Column(db.Boolean, default=True)
-    posted_at = db.Column(db.DateTime)
+    is_published = db.Column(db.Boolean, default=True, index=True)
+    posted_at = db.Column(db.DateTime, index=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow, index=True)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    __table_args__ = (
+        db.Index("ix_manga_pub_created", "is_published", "created_at"),
+        db.Index("ix_manga_pub_views", "is_published", "views"),
+    )
 
     pages = db.relationship("Page", backref="manga", lazy="dynamic", cascade="all, delete-orphan", order_by="Page.page_number")
     tags = db.relationship("Tag", secondary=manga_tags, backref=db.backref("manga", lazy="dynamic"))
@@ -98,7 +103,7 @@ class ViewLog(db.Model):
 class ScrapeLog(db.Model):
     __tablename__ = "scrape_logs"
     id = db.Column(db.Integer, primary_key=True)
-    started_at = db.Column(db.DateTime, default=datetime.utcnow)
+    started_at = db.Column(db.DateTime, default=datetime.utcnow, index=True)
     finished_at = db.Column(db.DateTime)
     status = db.Column(db.String(32), default="running")  # running / success / failed
     items_added = db.Column(db.Integer, default=0)

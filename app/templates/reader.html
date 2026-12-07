@@ -1,35 +1,77 @@
 {% extends "base.html" %}
 {% block title %}อ่าน - {{ manga.title }}{% endblock %}
 {% block content %}
-<div class="reader-toolbar d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-  <a href="{{ url_for('main.detail', slug=manga.slug) }}" class="btn btn-sm btn-outline-light"><i class="bi bi-arrow-left"></i> กลับ</a>
-  <div class="text-truncate mx-2 flex-grow-1 text-center">
-    <strong>{{ manga.title }}</strong>
-  </div>
-  <div class="btn-group btn-group-sm" role="group">
-    <button class="btn btn-outline-light" id="modeStrip" title="โหมดยาว"><i class="bi bi-list"></i></button>
-    <button class="btn btn-outline-light" id="modeSingle" title="โหมดทีละหน้า"><i class="bi bi-file-earmark"></i></button>
-    <button class="btn btn-outline-light" id="fitWidth" title="พอดีความกว้าง"><i class="bi bi-arrows"></i></button>
-  </div>
+<div class="reader-progress-track" aria-hidden="true">
+  <div class="reader-progress-bar" id="readerProgressBar"></div>
 </div>
 
-<div id="reader" class="reader strip">
-  {% for p in pages %}
-    <img class="reader-img" data-num="{{ p.page_number }}" loading="lazy" referrerpolicy="no-referrer"
-         src="{{ p.image_url }}" alt="page {{ p.page_number }}">
-  {% endfor %}
-</div>
+<div class="reader-page-wrap">
+  {# ── Floating iOS Liquid Glass Top Toolbar ── #}
+  <div id="readerToolbar" class="reader-toolbar">
+    <a href="{{ url_for('main.detail', slug=manga.slug) }}" class="reader-btn" title="กลับหน้ารายละเอียด">
+      <i class="bi bi-chevron-left"></i>
+      <span class="d-none d-sm-inline">กลับ</span>
+    </a>
 
-<div class="reader-nav d-flex justify-content-between mt-3">
-  {% if current > 1 %}
-    <a class="btn btn-pink" href="{{ url_for('reader.read', slug=manga.slug, page_num=current-1) }}"><i class="bi bi-chevron-left"></i> ก่อนหน้า</a>
-  {% else %}<span></span>{% endif %}
-  <span class="text-muted align-self-center">หน้า <span id="curPage">{{ current }}</span> / {{ pages|length }}</span>
-  {% if current < pages|length %}
-    <a class="btn btn-pink" href="{{ url_for('reader.read', slug=manga.slug, page_num=current+1) }}">ถัดไป <i class="bi bi-chevron-right"></i></a>
-  {% else %}
-    <a class="btn btn-success" href="{{ url_for('main.detail', slug=manga.slug) }}"><i class="bi bi-check2"></i> จบเรื่อง</a>
-  {% endif %}
+    <div class="text-truncate mx-1 flex-grow-1 text-center">
+      <strong style="font-size:.9rem">{{ manga.title }}</strong>
+      <div class="small text-muted" style="font-size:.72rem">
+        หน้า <span id="curPage">{{ current }}</span> / {{ pages|length }}
+      </div>
+    </div>
+
+    <div class="d-flex align-items-center gap-1" role="group" aria-label="โหมดการอ่าน">
+      <button type="button" class="reader-btn" id="modeStrip" title="โหมดเลื่อนยาว (M)">
+        <i class="bi bi-view-stacked"></i>
+      </button>
+      <button type="button" class="reader-btn" id="modeSingle" title="โหมดทีละหน้า (M)">
+        <i class="bi bi-file-earmark-image"></i>
+      </button>
+      <button type="button" class="reader-btn" id="fitWidth" title="เต็มความกว้าง (F)">
+        <i class="bi bi-arrows-expand-vertical"></i>
+      </button>
+    </div>
+  </div>
+
+  {# ── Reader Images ── #}
+  <div id="reader" class="reader strip" data-initial-page="{{ current }}">
+    {% for p in pages %}
+      <img class="reader-img"
+           data-num="{{ p.page_number }}"
+           loading="lazy"
+           decoding="async"
+           referrerpolicy="no-referrer"
+           src="{{ p.image_url }}"
+           alt="หน้า {{ p.page_number }}">
+    {% endfor %}
+  </div>
+
+  {# ── Floating iOS Liquid Glass Bottom HUD ── #}
+  <div id="readerHud" class="reader-hud">
+    {% if current > 1 %}
+      <a class="btn btn-sm btn-pink rounded-pill px-3" href="{{ url_for('reader.read', slug=manga.slug, page_num=current-1) }}">
+        <i class="bi bi-chevron-left"></i> ก่อนหน้า
+      </a>
+    {% else %}
+      <a class="btn btn-sm btn-glass rounded-pill px-3" href="{{ url_for('main.detail', slug=manga.slug) }}">
+        <i class="bi bi-grid"></i> หน้ารวม
+      </a>
+    {% endif %}
+
+    <span class="small fw-semibold" style="color:var(--text-secondary)">
+      หน้า <span id="hudCurPage">{{ current }}</span> / {{ pages|length }}
+    </span>
+
+    {% if current < pages|length %}
+      <a class="btn btn-sm btn-pink rounded-pill px-3" href="{{ url_for('reader.read', slug=manga.slug, page_num=current+1) }}">
+        ถัดไป <i class="bi bi-chevron-right"></i>
+      </a>
+    {% else %}
+      <a class="btn btn-sm btn-success rounded-pill px-3" href="{{ url_for('main.detail', slug=manga.slug) }}">
+        <i class="bi bi-check2-circle me-1"></i>จบเรื่อง
+      </a>
+    {% endif %}
+  </div>
 </div>
 {% endblock %}
 {% block scripts %}

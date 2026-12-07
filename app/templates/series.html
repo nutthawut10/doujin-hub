@@ -1,9 +1,16 @@
 {% extends "base.html" %}
 {% from "_macros.html" import manga_card, pager %}
-{% block title %}{{ series.name }}{% endblock %}
+{% block title %}{{ series.name }} — DoujinHub{% endblock %}
 {% block content %}
-<h4 class="mb-3"><i class="bi bi-collection"></i> {{ series.name }}</h4>
-<div class="row row-cols-2 row-cols-md-3 row-cols-lg-4 row-cols-xl-6 g-3">
+<div class="page-header-glass d-flex align-items-center justify-content-between flex-wrap gap-2">
+  <div>
+    <div class="small text-muted mb-1">Series</div>
+    <h1 class="h4 fw-bold mb-0"><i class="bi bi-collection text-pink me-2"></i>{{ series.name }}</h1>
+  </div>
+  <span class="stat-pill"><i class="bi bi-book text-pink"></i> {{ pagination.total }} เรื่อง</span>
+</div>
+
+<div class="manga-grid">
   {% for m in pagination.items %}{{ manga_card(m) }}{% endfor %}
 </div>
 {{ pager(pagination, 'main.series', {'slug': series.slug}) }}

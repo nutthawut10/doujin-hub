@@ -1,12 +1,30 @@
 {% extends "base.html" %}
 {% from "_macros.html" import manga_card, pager %}
-{% block title %}ค้นหา: {{ q }}{% endblock %}
+{% block title %}ค้นหา{% if q %}: {{ q }}{% endif %} — DoujinHub{% endblock %}
 {% block content %}
-<h4 class="mb-3"><i class="bi bi-search"></i> ผลการค้นหา: <span class="text-pink">{{ q }}</span></h4>
-{% if pagination.items %}
-<div class="row row-cols-2 row-cols-md-3 row-cols-lg-4 row-cols-xl-6 g-3">
-  {% for m in pagination.items %}{{ manga_card(m) }}{% endfor %}
+<div class="page-header-glass">
+  <h1 class="h4 fw-bold mb-3">
+    <i class="bi bi-search text-pink me-2"></i>ค้นหาโดจิน
+    {% if q %}<span class="text-pink">: {{ q }}</span>{% endif %}
+  </h1>
+  <form action="{{ url_for('main.search') }}" method="get" class="d-flex gap-2">
+    <input class="form-control rounded-pill px-3" type="search" name="q"
+           value="{{ q }}" placeholder="พิมพ์ชื่อเรื่อง, ศิลปิน หรือแท็ก..." autofocus>
+    <button class="btn btn-pink rounded-pill px-4 flex-shrink-0" type="submit">
+      <i class="bi bi-search me-1"></i>ค้นหา
+    </button>
+  </form>
 </div>
-{{ pager(pagination, 'main.search', {'q': q}) }}
-{% else %}<p class="text-muted">ไม่พบผลลัพธ์</p>{% endif %}
+
+{% if pagination.items %}
+  <div class="manga-grid">
+    {% for m in pagination.items %}{{ manga_card(m) }}{% endfor %}
+  </div>
+  {{ pager(pagination, 'main.search', {'q': q}) }}
+{% elif q %}
+  <div class="page-header-glass text-center py-5 text-muted">
+    <i class="bi bi-search" style="font-size:2.6rem;opacity:.35;display:block;margin-bottom:.75rem"></i>
+    ไม่พบผลลัพธ์สำหรับ "{{ q }}"
+  </div>
+{% endif %}
 {% endblock %}

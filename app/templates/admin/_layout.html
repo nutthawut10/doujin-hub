@@ -30,7 +30,9 @@
       {% endfor %}
     </nav>
     <div class="admin-foot">
-      <a href="{{ url_for('main.index') }}" class="text-muted small"><i class="bi bi-arrow-left"></i> กลับหน้าเว็บ</a>
+      <a href="{{ url_for('main.index') }}" class="admin-nav-item py-2">
+        <i class="bi bi-arrow-left"></i><span>กลับหน้าเว็บ</span>
+      </a>
     </div>
   </aside>
   <div class="admin-backdrop" onclick="toggleAdminSidebar()"></div>
@@ -38,14 +40,18 @@
   <!-- Main -->
   <main class="admin-main">
     <div class="admin-topbar">
-      <button class="btn btn-sm btn-outline-light d-lg-none me-2" onclick="toggleAdminSidebar()"><i class="bi bi-list"></i></button>
+      <button class="btn btn-sm btn-glass btn-icon-circle d-lg-none me-1" type="button" onclick="toggleAdminSidebar()" aria-label="เปิดแถบด้านข้าง">
+        <i class="bi bi-layout-sidebar-inset"></i>
+      </button>
       <div>
-        <div class="topbar-crumb text-muted small">Admin</div>
-        <h5 class="mb-0">{% block page_title %}{{ self.title() }}{% endblock %}</h5>
+        <div class="topbar-crumb">Admin Console</div>
+        <h5 class="mb-0 fw-bold">{% block page_title %}{{ self.title() }}{% endblock %}</h5>
       </div>
       <div class="ms-auto d-flex align-items-center gap-2">
-        <span class="badge rounded-pill chip"><i class="bi bi-person-circle"></i> {{ current_user.username }}</span>
-        <a class="btn btn-sm btn-outline-light" href="{{ url_for('auth.logout') }}"><i class="bi bi-box-arrow-right"></i></a>
+        <span class="chip"><i class="bi bi-person-circle me-1"></i>{{ current_user.username }}</span>
+        <a class="btn btn-sm btn-glass btn-icon-circle" href="{{ url_for('auth.logout') }}" title="ออกจากระบบ" aria-label="ออกจากระบบ">
+          <i class="bi bi-box-arrow-right"></i>
+        </a>
       </div>
     </div>
     <div class="admin-content">

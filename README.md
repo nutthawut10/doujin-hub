@@ -10,8 +10,9 @@
 [![Bootstrap](https://img.shields.io/badge/Bootstrap-5.3-7952B3?logo=bootstrap&logoColor=white)](https://getbootstrap.com/)
 [![MySQL](https://img.shields.io/badge/MySQL-8.0%20%2F%20utf8mb4-4479A1?logo=mysql&logoColor=white)](https://www.mysql.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-ec4899.svg)](LICENSE)
+[![Live](https://img.shields.io/badge/Live-anime.nutthawut.dev-ec4899?logo=cloudflare&logoColor=white)](https://anime.nutthawut.dev)
 
-[🇹🇭 ภาษาไทย](#-ภาษาไทย) • [🇬🇧 English](#-english) • [📸 Screenshots](#-screenshots) • [🚀 Quick Start](#-quick-start--วิธีติดตั้ง)
+[🇹🇭 ภาษาไทย](#-ภาษาไทย) • [🇬🇧 English](#-english) • [📸 Screenshots](#-screenshots) • [🚀 Quick Start](#-quick-start--วิธีติดตั้ง) • [🌐 Live Demo](https://anime.nutthawut.dev)
 
 </div>
 

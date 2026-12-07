@@ -1,14 +1,13 @@
-"""Initialize database: create schema, seed admin user."""
+"""Initialize database: create schema, ensure indexes, and seed admin user."""
 import os
 import sys
 import pymysql
-from urllib.parse import quote_plus
+from sqlalchemy import inspect, text
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from app import create_app
+from app import create_app, ensure_admin_user
 from app.extensions import db
-from app.models import User
 from app.config import Config
 
 
@@ -17,12 +16,17 @@ def ensure_database():
     cfg = Config()
     try:
         conn = pymysql.connect(
-            host=cfg.DB_HOST, port=cfg.DB_PORT,
-            user=cfg.DB_USER, password=cfg.DB_PASSWORD,
+            host=cfg.DB_HOST,
+            port=cfg.DB_PORT,
+            user=cfg.DB_USER,
+            password=cfg.DB_PASSWORD,
             charset="utf8mb4",
         )
         with conn.cursor() as c:
-            c.execute(f"CREATE DATABASE IF NOT EXISTS `{cfg.DB_NAME}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci")
+            c.execute(
+                f"CREATE DATABASE IF NOT EXISTS `{cfg.DB_NAME}` "
+                "CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+            )
         conn.commit()
         conn.close()
         print(f"[OK] database `{cfg.DB_NAME}` ready")
@@ -31,24 +35,52 @@ def ensure_database():
         print("       continuing - assume the DB already exists.")
 
 
+def ensure_indexes():
+    """Ensure hot-column indexes exist on pre-existing tables."""
+    inspector = inspect(db.engine)
+    desired = [
+        ("manga", "ix_manga_posted_at", "CREATE INDEX ix_manga_posted_at ON manga (posted_at)"),
+        ("manga", "ix_manga_views", "CREATE INDEX ix_manga_views ON manga (views)"),
+        ("manga", "ix_manga_is_published", "CREATE INDEX ix_manga_is_published ON manga (is_published)"),
+        ("manga", "ix_manga_series_id", "CREATE INDEX ix_manga_series_id ON manga (series_id)"),
+        ("manga", "ix_manga_pub_created", "CREATE INDEX ix_manga_pub_created ON manga (is_published, created_at)"),
+        ("manga", "ix_manga_pub_views", "CREATE INDEX ix_manga_pub_views ON manga (is_published, views)"),
+        ("tags", "ix_tags_type", "CREATE INDEX ix_tags_type ON tags (type)"),
+        ("scrape_logs", "ix_scrape_logs_started_at", "CREATE INDEX ix_scrape_logs_started_at ON scrape_logs (started_at)"),
+    ]
+    for table, idx_name, ddl in desired:
+        try:
+            existing = {i["name"] for i in inspector.get_indexes(table)}
+            if idx_name not in existing:
+                db.session.execute(text(ddl))
+                db.session.commit()
+                print(f"[OK] created index {idx_name} on {table}")
+        except Exception as e:
+            db.session.rollback()
+            print(f"[WARN] index {idx_name} on {table} skipped: {e}")
+
+
 def main():
     ensure_database()
     app = create_app()
     with app.app_context():
         db.create_all()
         print("[OK] tables created")
-        if not User.query.filter_by(is_admin=True).first():
-            u = User(
-                username=app.config["ADMIN_USERNAME"],
-                email=app.config["ADMIN_EMAIL"],
-                is_admin=True,
-            )
-            u.set_password(app.config["ADMIN_PASSWORD"])
-            db.session.add(u)
-            db.session.commit()
-            print(f"[OK] admin created: {u.username} / {app.config['ADMIN_PASSWORD']}")
+        ensure_indexes()
+
+        username = app.config.get("ADMIN_USERNAME", "nutthawut10")
+        status = ensure_admin_user(app)
+        if status == "created":
+            print(f"[OK] admin user `{username}` created")
+        elif status == "updated":
+            print(f"[OK] existing user `{username}` promoted to admin")
+        elif status == "exists":
+            print(f"[OK] admin user `{username}` already exists")
         else:
-            print("[OK] admin already exists")
+            print(
+                f"[WARN] ADMIN_PASSWORD is not set in environment; "
+                f"skipped creating admin `{username}`. Set ADMIN_PASSWORD in .env and re-run."
+            )
 
 
 if __name__ == "__main__":

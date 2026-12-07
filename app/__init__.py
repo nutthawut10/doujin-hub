@@ -1,23 +1,106 @@
 import os
-from flask import Flask
+import time
+from types import SimpleNamespace
+from flask import Flask, jsonify, request
+from sqlalchemy import func, text
+from werkzeug.middleware.proxy_fix import ProxyFix
+
 from .config import Config
-from .extensions import db, login_manager
+from .extensions import db, login_manager, csrf
+
+_APP_START_TIME = time.monotonic()
+_TOP_TAGS_CACHE = {"ts": 0.0, "data": []}
+_TOP_TAGS_TTL = 300.0  # 5 minutes
+
+
+def ensure_admin_user(app):
+    """Ensure the configured admin user (default: nutthawut10) exists with is_admin=True.
+
+    Reads ADMIN_PASSWORD from config/env and never hardcodes credentials.
+    Returns a status string: 'created', 'updated', 'exists', or 'skipped'.
+    """
+    from .models import User
+
+    username = (app.config.get("ADMIN_USERNAME") or "nutthawut10").strip()
+    email = (app.config.get("ADMIN_EMAIL") or f"{username}@nutthawut.dev").strip().lower()
+    password = app.config.get("ADMIN_PASSWORD") or ""
+
+    existing = User.query.filter_by(username=username).first()
+    if existing:
+        changed = False
+        if not existing.is_admin:
+            existing.is_admin = True
+            changed = True
+        if changed:
+            db.session.commit()
+            return "updated"
+        return "exists"
+
+    if not password:
+        return "skipped"
+
+    # Guard against email collision
+    if User.query.filter_by(email=email).first():
+        email = f"{username}@admin.local"
+
+    admin = User(username=username, email=email, is_admin=True)
+    admin.set_password(password)
+    db.session.add(admin)
+    db.session.commit()
+    return "created"
+
+
+def build_health_payload():
+    """Run DB health probe and return (payload_dict, http_status)."""
+    from .models import Manga
+
+    uptime_sec = round(time.monotonic() - _APP_START_TIME, 1)
+    try:
+        db.session.execute(text("SELECT 1"))
+        manga_count = int(db.session.query(func.count(Manga.id)).scalar() or 0)
+        return (
+            {
+                "status": "ok",
+                "db": "ok",
+                "manga_count": manga_count,
+                "uptime_sec": uptime_sec,
+            },
+            200,
+        )
+    except Exception:
+        db.session.rollback()
+        return (
+            {
+                "status": "degraded",
+                "db": "error",
+                "manga_count": None,
+                "uptime_sec": uptime_sec,
+            },
+            503,
+        )
 
 
 def create_app(config_class=Config):
     app = Flask(__name__)
     app.config.from_object(config_class)
 
+    # Trust reverse-proxy headers (Nginx) for scheme, host, and client IP
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
+
     os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
 
     db.init_app(app)
     login_manager.init_app(app)
+    csrf.init_app(app)
 
-    from .models import User
+    from .models import User, Tag
 
     @login_manager.user_loader
     def load_user(uid):
-        return User.query.get(int(uid))
+        try:
+            return db.session.get(User, int(uid))
+        except Exception:
+            return None
 
     # Blueprints
     from .routes.main import bp as main_bp
@@ -32,16 +115,64 @@ def create_app(config_class=Config):
     app.register_blueprint(admin_bp, url_prefix="/admin")
     app.register_blueprint(api_bp, url_prefix="/api")
 
-    # Context processors
-    from .models import Tag
+    # Health check endpoint for web monitoring
+    @app.route("/health")
+    def health():
+        payload, status_code = build_health_payload()
+        resp = jsonify(payload)
+        resp.headers["Cache-Control"] = "no-store"
+        return resp, status_code
 
+    # Security & caching headers
+    @app.after_request
+    def add_security_headers(response):
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault(
+            "Permissions-Policy",
+            "camera=(), microphone=(), geolocation=(), interest-cohort=()",
+        )
+        is_https = (
+            request.is_secure
+            or request.headers.get("X-Forwarded-Proto", "").split(",")[0].strip().lower() == "https"
+        )
+        if is_https:
+            response.headers.setdefault(
+                "Strict-Transport-Security",
+                "max-age=31536000; includeSubDomains",
+            )
+        if request.path.startswith("/static/") and "Cache-Control" not in response.headers:
+            response.headers["Cache-Control"] = "public, max-age=604800"
+        return response
+
+    # Context processors (with lightweight 5-minute TTL cache)
     @app.context_processor
     def inject_globals():
+        now = time.monotonic()
+        if now - _TOP_TAGS_CACHE["ts"] > _TOP_TAGS_TTL or not _TOP_TAGS_CACHE["data"]:
+            try:
+                rows = (
+                    db.session.query(Tag.id, Tag.name, Tag.slug, Tag.type)
+                    .filter(Tag.type == "genre")
+                    .limit(20)
+                    .all()
+                )
+                _TOP_TAGS_CACHE["data"] = [
+                    SimpleNamespace(id=r[0], name=r[1], slug=r[2], type=r[3]) for r in rows
+                ]
+                _TOP_TAGS_CACHE["ts"] = now
+            except Exception:
+                return {"top_tags": _TOP_TAGS_CACHE["data"]}
+        return {"top_tags": _TOP_TAGS_CACHE["data"]}
+
+    # Ensure configured admin user exists on startup (non-fatal if DB unavailable)
+    if app.config.get("ADMIN_PASSWORD"):
         try:
-            top_tags = Tag.query.filter_by(type="genre").limit(20).all()
-        except Exception:
-            top_tags = []
-        return {"top_tags": top_tags}
+            with app.app_context():
+                ensure_admin_user(app)
+        except Exception as e:
+            app.logger.debug(f"Admin bootstrap skipped: {e}")
 
     # Scheduler (avoid double-start under Flask debug reloader)
     if app.config.get("SCRAPER_AUTO_START"):
